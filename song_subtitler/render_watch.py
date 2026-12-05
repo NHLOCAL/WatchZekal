@@ -20,6 +20,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps, features
 
+from lyric_style import ACCENTS, MOTIFS, background as theme_background, safest_break, reading_flags
+
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 W, H, FPS = 1280, 720, 25
 FRAME_MS = 1000 // FPS
@@ -142,10 +144,11 @@ def wrap(text, font, draw, stroke, default):
 
 
 class Renderer:
-    def __init__(self, assets, work):
+    def __init__(self, assets, work, theme="classic", accent="teal", motif="none"):
         self.assets = assets
         self.work = work
         self.cache = {}
+        self.theme, self.accent, self.motif = theme, accent, motif
         self.sub_bg = self.background("subtitle.jpg")
         self.intro_bg = self.background("intro.jpg")
 
@@ -154,6 +157,8 @@ class Renderer:
         return candidate if candidate.is_file() else self.assets / name
 
     def background(self, name):
+        if self.theme != "classic":
+            return theme_background(self.theme, self.accent, (W,H), name=="intro.jpg", self.motif)
         with Image.open(self.asset(name, Path("backgrounds") / "songs")) as image:
             return ImageOps.fit(ImageOps.exif_transpose(image).convert("RGB"), (W, H), Image.Resampling.LANCZOS)
 
@@ -164,7 +169,23 @@ class Renderer:
             self.cache[key] = ImageFont.truetype(str(self.asset(style.font, "fonts")), size, layout_engine=ImageFont.Layout.RAQM)
         font = self.cache[key]
         rows = []
-        for line, direct in wrap(text, font, draw, style.stroke, default):
+        wrapped=[]
+        if self.theme!="classic":
+            logical=unicodedata.normalize("NFC",text).translate(YIDDISH_LIGATURES)
+            failed=False
+            for para in logical.splitlines():
+                direct=direction(para,default)
+                def width_of(v):
+                    bbox=draw.textbbox((0,0),v,font=font,direction=direct,stroke_width=style.stroke)
+                    return bbox[2]-bbox[0]
+                lines=safest_break(para,width_of,WIDTH)
+                if lines is None:
+                    failed=True
+                    break
+                wrapped.extend((line,direct) for line in lines)
+            if failed:wrapped=[]
+        if not wrapped:wrapped=wrap(text,font,draw,style.stroke,default)
+        for line, direct in wrapped:
             box = draw.textbbox((0, 0), line, font=font, direction=direct, stroke_width=style.stroke)
             rows.append((line, direct, box))
         if not rows:
@@ -184,11 +205,16 @@ class Renderer:
                       fill=style.fill, stroke_width=style.stroke, stroke_fill=style.outline)
             y += b-t+gap
 
-    def frame(self, name, upper=None, lower=None, intro=False):
+    def frame(self, name, upper=None, lower=None, intro=False, duration=None):
         frame = (self.intro_bg if intro else self.sub_bg).copy()
         if upper is not None:
             draw = ImageDraw.Draw(frame)
             styles = (TITLE, ARTIST) if intro else (SOURCE, TARGET)
+            if self.theme!="classic":
+                styles=(Style("Alef-Bold.ttf",88,"#F7F9F9","#090F19",0),
+                        Style("Assistant-Regular.ttf",58,"#CFE2E5","#090F19",0)) if intro else (
+                        Style("Assistant-Bold.ttf",62,"#F7F9F9","#090F19",0),
+                        Style("Assistant-Regular.ttf",60,"#D8E9EB","#090F19",0))
             sy = 40
             gap = 15
             top, bottom = 50, H-60
@@ -197,7 +223,7 @@ class Renderer:
                 b = self.layout(draw, lower, styles[1], "rtl", scale)
                 ah, bh = self.extent(a, gap), self.extent(b, gap)
                 total = ah + sy + bh
-                if total <= bottom-top:
+                if total <= bottom-top and (self.theme=="classic" or max(len(a[1]),len(b[1]))<=2):
                     break
             else:
                 raise ValueError(f"{name}: text too long for readable layout; split the paired cue")
@@ -205,8 +231,16 @@ class Renderer:
             if intro:
                 # Match WatchZekal: title centered; artist follows, unless that would clip.
                 y = max(top, min((H-ah)//2, bottom-total))
-            self.paint(draw, a, y, gap)
-            self.paint(draw, b, y+ah+sy, gap)
+            if self.theme!="classic" and not intro:
+                if ah>150 or bh>150: raise ValueError(f"{name}: subtitle blocks exceed the safe zone")
+                self.paint(draw,a,round(250-ah/2),gap)
+                self.paint(draw,b,round(464-bh/2),gap)
+                if duration is not None:
+                    flags=reading_flags(upper,lower,duration,len(a[1]),len(b[1]))
+                    if flags: print(f"{name}: {','.join(flags)}",file=sys.stderr)
+            else:
+                self.paint(draw,a,y,gap)
+                self.paint(draw,b,y+ah+sy,gap)
         frame.save(self.work / (name+".png"), compress_level=1)
 
 
@@ -272,7 +306,7 @@ def run(args):
         print(f"{overlap_count} overlapping cues; latest start wins, earlier cue resumes if still active.", file=sys.stderr)
     with tempfile.TemporaryDirectory(prefix=".watch-render-", dir=output.parent) as temp:
         work = Path(temp)
-        r = Renderer(args.assets, work)
+        r = Renderer(args.assets, work, args.theme, args.accent, args.motif)
         seq = timeline(src, frames)
         required = {key for key, _ in seq}
         if "intro" in required:
@@ -282,7 +316,7 @@ def run(args):
         for a,b in zip(src, dst):
             key = f"cue_{a.num}"
             if key in required:
-                r.frame(key, a.text, b.text)
+                r.frame(key, a.text, b.text, duration=(a.end-a.start)/1000)
         # Sparse PNG timestamps: decoding cost is one image per cue rather than one per frame.
         lines = ["ffconcat version 1.0"]
         for key, count in seq:
@@ -311,6 +345,9 @@ def main():
         parser.add_argument("--"+key, required=True)
     parser.add_argument("--assets", type=Path, default=ASSETS,
                         help="WatchZekal assets directory (defaults to the repository assets)")
+    parser.add_argument("--theme", choices=("classic","halo","folio"), default="classic")
+    parser.add_argument("--accent", choices=tuple(ACCENTS), default="teal")
+    parser.add_argument("--motif", choices=MOTIFS, default="none")
     try:
         return run(parser.parse_args())
     except (ValueError, OSError, subprocess.SubprocessError) as e:
