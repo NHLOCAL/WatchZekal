@@ -47,6 +47,9 @@ class CaptionFadesTest(unittest.TestCase):
         profile = PROFILE | {"intro_ms": 720}
         seq = [("intro", 60), ("cue_1", 60), ("cue_2", 31)]
         self.assertEqual(intro_frames(seq, profile, 25), 18)
+        from song_style import load_style
+        self.assertEqual(intro_frames([("intro", 120), ("cue_1", 60)],
+                                      load_style()["caption_fades"], 25), 30)
         self.assertEqual(intro_frames([("intro", 5), ("cue_1", 60)], profile, 25), 0)
         self.assertEqual(intro_frames([("intro", 32), ("cue_1", 60)], profile, 25), 14)
         with TemporaryDirectory() as tmp:

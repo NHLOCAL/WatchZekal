@@ -41,7 +41,7 @@ The translation prompt, split export, check, and renderer share the rule. Review
 
 ### Caption transitions
 
-Longer cues beside a readable pause fade gently from or to the unchanged caption artwork. The fade stays within the cue, is capped at 320 ms by default, and has no effect on a cue edge with a gap under 360 ms. Short cues, adjacent or overlapping lyrics, title cards and the sponsor do not crossfade. When the title card has enough time to be read, it dissolves to the caption artwork over up to 720 ms **before** the first lyric, without retiming it. The first longer cue may ease in over up to 160 ms; lyrics and title never overlap. For hard cuts set both `style.caption_fades.max_ms` and `intro_ms` to 0. Adjust `min_gap_ms` in the same profile.
+Longer cues beside a readable pause fade gently from or to the unchanged caption artwork. The fade stays within the cue, is capped at 320 ms by default, and has no effect on a cue edge with a gap under 360 ms. Short cues, adjacent or overlapping lyrics, title cards and the sponsor do not crossfade. When the title card has enough time to be read, it dissolves to the caption artwork over up to 1.2 seconds **before** the first lyric, without retiming it. The first longer cue may ease in over up to 160 ms; lyrics and title never overlap. For hard cuts set both `style.caption_fades.max_ms` and `intro_ms` to 0. Adjust `min_gap_ms` in the same profile.
 
 ## Instrumental movement (optional)
 
