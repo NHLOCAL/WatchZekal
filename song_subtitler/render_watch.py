@@ -63,7 +63,7 @@ def ms(timestamp):
     return ((h * 60 + m) * 60 + s) * 1000 + sub
 
 
-def read_srt(path):
+def read_srt(path, *, lyric_punctuation=False):
     raw = path.read_text(encoding="utf-8-sig").strip()
     if not raw:
         raise ValueError(f"{path.name}: empty SRT")
@@ -79,6 +79,9 @@ def read_srt(path):
         num = int(parts[0])
         start, end = map(ms, timing.groups())
         cue_text = parts[2].strip()
+        if lyric_punctuation:
+            from lyric_punctuation import normalize_lyric_text
+            cue_text = normalize_lyric_text(cue_text)
         if num in ids or end <= start or not cue_text:
             raise ValueError(f"{path.name}: duplicate ID, empty text or invalid range in cue {i}")
         if cues and start < cues[-1].start:
@@ -407,7 +410,7 @@ def run(args):
         raise ValueError("output must not overwrite an input")
     if output.exists():
         raise ValueError("output already exists")
-    src, dst = read_srt(args.source), read_srt(args.target)
+    src, dst = (read_srt(path, lyric_punctuation=True) for path in (args.source, args.target))
     if [(c.num, c.start, c.end) for c in src] != [(c.num, c.start, c.end) for c in dst]:
         raise ValueError("SRT cue IDs and start/end timestamps must match exactly")
     audio_frame_count = frames = audio_frames(args.audio)

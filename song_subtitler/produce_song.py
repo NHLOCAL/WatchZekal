@@ -81,8 +81,9 @@ def manifest(path):
 def check(data):
     from PIL import Image, ImageDraw, ImageFont
     from render_watch import W, WIDTH, ASSETS, SOURCE, TARGET, YIDDISH_LIGATURES, direction, read_srt
-    src = read_srt(data["source"])
-    he = read_srt(data["hebrew"])
+    from lyric_punctuation import cue_tone
+    src = read_srt(data["source"], lyric_punctuation=True)
+    he = read_srt(data["hebrew"], lyric_punctuation=True)
     if [(c.num, c.start, c.end) for c in src] != [(c.num, c.start, c.end) for c in he]:
         raise ValueError("Source and Hebrew must have exactly the same ordered cue IDs and times")
     from caption_typography import CaptionTypography
@@ -98,7 +99,11 @@ def check(data):
     width = approved.max_width if approved else WIDTH
     width_flags = []
     rate_flags = []
+    tone_flags = []
     for left, right in zip(src, he):
+        left_tone, right_tone = cue_tone(left.text), cue_tone(right.text)
+        if left_tone != right_tone:
+            tone_flags.append({"cue": left.num, "source": left_tone, "hebrew": right_tone})
         for lang, cue, face, style in zip(("source", "hebrew"), (left, right), faces, styles):
             rows = len(cue.text.splitlines())
             if rows != 1:
@@ -116,7 +121,8 @@ def check(data):
         if not 1.2 <= duration <= 7 or cps > 17:
             rate_flags.append({"cue": left.num, "seconds": round(duration,3), "hebrew_cps": round(cps,1)})
     return {"cues": len(src), "limit_rows_total": 2, "width_px": width,
-            "needs_layout_edit": width_flags, "advisory_pacing": rate_flags}
+            "needs_layout_edit": width_flags, "advisory_pacing": rate_flags,
+            "advisory_punctuation": tone_flags}
 
 def commands(data, args):
     translate = [sys.executable, str(HERE / "rhyme_text.py"), "--source", str(data["source"]),

@@ -4,7 +4,8 @@
 Uses reviewed word boundaries and exact raw SRT cue starts when the source
 tokens on both sides match. Otherwise the internal time is an explicitly marked
 estimate, distributed by source syllable-like weights. Parent cue times,
-punctuation, words and order are conserved. This is not a forced aligner.
+words, and order are conserved. Display punctuation is applied only at export.
+This is not a forced aligner.
 """
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ from statistics import median
 import subprocess
 import sys
 
+from lyric_punctuation import normalize_lyric_text
 from caption_typography import CaptionTypography, MAX_WIDTH, direction, normalize as norm
 
 TS = r"(\d{2,}):(\d{2}):(\d{2})[,.](\d{3})"
@@ -63,7 +65,7 @@ def read_srt(path):
     return out
 
 def write_srt(cues):
-    return "\n\n".join(f"{r.num}\n{stamp(r.start)} --> {stamp(r.end)}\n{r.text}" for r in cues)+"\n"
+    return "\n\n".join(f"{r.num}\n{stamp(r.start)} --> {stamp(r.end)}\n{normalize_lyric_text(r.text)}" for r in cues)+"\n"
 
 def canon(s):
     # NFKC and punctuation agnostic for matching existing timestamp anchors only.
