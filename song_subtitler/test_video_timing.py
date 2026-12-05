@@ -21,3 +21,19 @@ class VideoTimingTests(unittest.TestCase):
                 actual = outro_timing([Cue(1, 1000, cue_end, "test")], 1000, sponsor["seconds"],
                                       max_audio_overlap=sponsor["audio_overlap_seconds"])
                 self.assertEqual(actual, (expected[0], start + 500))
+
+    def test_silent_hold_only_when_last_lyric_is_close_to_audio_end(self):
+        sponsor = load_style()["sponsor"]
+        args = {
+            "max_audio_overlap": sponsor["audio_overlap_seconds"],
+            "near_end_threshold_ms": sponsor["near_end_threshold_ms"],
+            "post_song_pause_ms": sponsor["post_song_pause_ms"],
+        }
+        def timing(last):
+            return outro_timing([Cue(1, 1000, last, "test")], 250, sponsor["seconds"], **args)
+        self.assertEqual(timing(9_000), (280, 780))  # Inclusive 1-second threshold.
+        self.assertEqual(timing(8_999), (225, 725))  # No need to add a silent hold.
+        self.assertEqual(timing(10_000), (280, 780))
+        self.assertEqual(timing(10_160), (284, 784))  # Respect a slightly late cue.
+        self.assertEqual(outro_timing([Cue(1, 1000, 10_000, "test")], 250, 20,
+                                      **(args | {"post_song_pause_ms": 0})), (250, 750))

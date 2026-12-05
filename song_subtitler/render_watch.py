@@ -338,12 +338,19 @@ def intro_lead_in(cues, settings):
     return frame_at(settings["lead_in_ms"])
 
 
-def outro_timing(cues, audio_frame_count, seconds, *, max_audio_overlap=None):
+def outro_timing(cues, audio_frame_count, seconds, *, max_audio_overlap=None,
+                 near_end_threshold_ms=0, post_song_pause_ms=0):
     """Return card start and total frames without moving any original cue."""
     if not math.isfinite(seconds) or not 1 <= seconds <= 30:
         raise ValueError("outro duration must be between 1 and 30 seconds")
     minimum = math.ceil(seconds * FPS)
-    last_caption = frame_at(max(cue.end for cue in cues))
+    last_end = max(cue.end for cue in cues)
+    last_caption = frame_at(last_end)
+    if (near_end_threshold_ms and post_song_pause_ms
+            and audio_frame_count * FRAME_MS - last_end <= near_end_threshold_ms):
+        # Keep plain lyric art, in silence, after both the final cue and the audio.
+        start = max(audio_frame_count, last_caption) + frame_at(post_song_pause_ms)
+        return start, start + minimum
     overlap = minimum if max_audio_overlap is None else min(minimum, max_audio_overlap * FPS)
     start = max(last_caption, audio_frame_count - overlap)
     return start, max(audio_frame_count, start + minimum)
@@ -444,7 +451,9 @@ def run(args):
         if not outro_html:
             validate_outro_video(outro_video, motion_seconds)
         outro_start, frames = outro_timing(src, audio_frame_count, motion_seconds,
-                                          max_audio_overlap=style["sponsor"]["audio_overlap_seconds"])
+                                          max_audio_overlap=style["sponsor"]["audio_overlap_seconds"],
+                                          near_end_threshold_ms=style["sponsor"]["near_end_threshold_ms"],
+                                          post_song_pause_ms=style["sponsor"]["post_song_pause_ms"])
     elif args.outro_image is not None:
         seconds = DEFAULT_OUTRO_SECONDS if args.outro_seconds is None else args.outro_seconds
         outro_start, frames = outro_timing(src, audio_frame_count, seconds)

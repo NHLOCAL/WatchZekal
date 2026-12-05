@@ -13,5 +13,5 @@
   },
   "caption_fades": {"max_ms": 400, "min_gap_ms": 360, "intro_ms": 1200},
   "short_intro": {"threshold_ms": 3000, "lead_in_ms": 5000},
-  "sponsor": {"seconds": 20, "audio_overlap_seconds": 10, "fade_ms": 1280, "tone": "muted"}
+  "sponsor": {"seconds": 20, "audio_overlap_seconds": 10, "near_end_threshold_ms": 1000, "post_song_pause_ms": 1200, "fade_ms": 1280, "tone": "muted"}
 }

@@ -32,6 +32,13 @@ All paths resolve beside the manifest. Install `pip install -r song_subtitler/re
 
 Use unique 16:9 artwork per song. Keep a quiet light field for the title on the right, with the illustration integrated rather than split by a hard edge. To bake the approved opener, run `python song_subtitler/opener_title.py clean-art.png opener.json intro.jpg`. The JSON contains `title_lines` (an array), `artist`, and optionally `style.opener` placement, sizes and ink overrides. The title is Suez One and the artist is David Libre, centered together in the same ink. On long titles preserve the extra vertical breathing room instead of squeezing the lines. The official mark and **זה קל / מילים ותרגום** stay at the top right in the fixed logo green, one size and one baseline. The fonts are bundled with their OFL notices. Given an existing unbranded title card, `opener_brand.py` can still add just the mark/label. Use a clean dark caption adaptation of the same imagery. For unblurred artwork enable the fixed local panel with `caption_blur: true`; omit it if the image already includes the panel. This avoids applying two blur passes, and there is no divider.
 
+### Art continuity gate
+
+1. **Start with references, not a text prompt alone.** Open the clean approved opener, the previous caption plate if it exists, and at least two accepted opener/lyrics pairs. Use this song’s clean opener as the primary image-generator reference. Keep an existing approved opener unchanged when only its companion is being revised.
+2. **Preserve the visual identity.** Keep the same subject, side and approximate scale, anchor shapes, palette family, texture and drawing technique. A darker or quieter field can support captions, but it should be a new drawing or faithful local adaptation of the same scene, not an unrelated composition and not a uniform dark filter. For example, Cry No More keeps the hillside and curved field; באלד באלד keeps the blue doorway, light and sweep of the terrain.
+3. **Design for actual captions.** Leave the central text band quiet without shrinking the approved type. Protect important details by keeping high contrast away from the words first. Use the existing local soft panel only if real short/long cues still need it. Keep props and culturally or historically specific details accurate; inspect the final visible image itself rather than trusting its prompt.
+4. **Compare before the full render.** Put the exact opener, the new clean plate, and representative real captions side by side. Check familiar motifs, the actual longest two-line cue at phone scale, and a frame near the title dissolve. If the two plates don’t look like the same scene or either caption line is hard to read, revise the plate before rendering the full song.
+
 The approved default [style](song_style.json) keeps Noto Sans Regular source and Noto Sans Hebrew Bold translation close together, at 74/82px and up to 1088 px wide. The optional manifest `style` accepts a partial inline object or a path to an override JSON file, e.g. `{"panel":{"tint_opacity":0.41}}`. An override leaves all other fields unchanged; [schema](song_style.schema.json) lists valid overrides. If used, point `split_pair.py --style` to the same JSON (place inline overrides in a shared file before using both tools).
 
 ## Punctuation in both tracks
@@ -65,3 +72,11 @@ The HTML sponsor runs for 20 seconds by default, including its dissolve. It star
 after the last caption and overlaps at most the final 10 seconds of the original
 audio, so extending the sponsor alone does not move it earlier into the song.
 The duration and maximum overlap can be overridden in `style.sponsor`.
+
+**Tight ending.** If the final cue ends at most 1 second before the recording ends
+(including a cue ending exactly with or slightly after the audio), wait 1.2 seconds
+after both have finished before starting the sponsor dissolve. Keep the clean song
+background during that silent hold; no lingering words, no replay, and the 20-second
+sponsor remains intact. A longer existing musical tail needs no extra hold. Set
+`style.sponsor.post_song_pause_ms` to 0 to disable; adjust
+`style.sponsor.near_end_threshold_ms` to change the trigger.
