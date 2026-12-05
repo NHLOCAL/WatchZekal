@@ -45,28 +45,42 @@ def background(theme, accent, size=(1280,720), intro=False, motif="none"):
         d.line((w//2-40,360,w//2+40,360),fill=tuple((d+80)//2 for d in rgb),width=2)
     return a
 
-NO_BREAK_AFTER=set("a an the to of in on for with and or my your our their את של עם על אל בלי בין כמו דער די דאס א דעם פון מיט אן אין און צום".split())
-NO_BREAK_BEFORE=set("and or או וגם און".split())
+NO_BREAK_AFTER = set(
+    "a an the to of in on for with and or my your our their from by at as into "
+    "את של עם על אל בלי בין כמו בגלל מתוך לפני אחרי אצל לפי מן עבור כל "
+    "דער די דאס א דעם פון מיט אן אין און צום".split()
+)
+NO_BREAK_BEFORE = {",", ".", ";", ":", "!", "?", "…", ")", "]", "}"}
+COORDINATORS = {"and", "or", "but", "או", "וגם", "אבל", "און"}
+
 
 def safest_break(paragraph, width_of, max_px):
-    """Return one/two physical lines; prefer clause breaks, balanced width, no word splitting."""
-    words=paragraph.split()
-    if not words:return []
-    flat=" ".join(words)
-    if width_of(flat)<=max_px:return [flat]
-    choices=[]
-    for i in range(1,len(words)):
-        a,b=" ".join(words[:i])," ".join(words[i:])
-        aw,bw=width_of(a),width_of(b)
-        if max(aw,bw)>max_px:continue
-        score=abs(aw-bw)/max_px
-        if a.endswith((",",":",";","—","?","!")):score-=.45
-        if words[i-1].lower().strip(".,;:") in NO_BREAK_AFTER:score+=1.3
-        if words[i].lower().strip(".,;:") in NO_BREAK_BEFORE:score-=.18
-        choices.append((score,a,b))
-    if not choices:return None
-    _,a,b=min(choices)
-    return [a,b]
+    """Fit one/two lines; avoid stranding short connectors or splitting words."""
+    words = paragraph.split()
+    if not words:
+        return []
+    flat = " ".join(words)
+    if width_of(flat) <= max_px:
+        return [flat]
+    choices = []
+    for i in range(1, len(words)):
+        a, b = " ".join(words[:i]), " ".join(words[i:])
+        aw, bw = width_of(a), width_of(b)
+        if max(aw, bw) > max_px:
+            continue
+        left = words[i-1].casefold().strip(".,;:!?׳״'“”")
+        right = words[i].casefold().strip(".,;:!?׳״'“”")
+        # Never strand an opener or begin with standalone closing punctuation.
+        if a.endswith(("(", "[", "{", "־", "“")) or b[0] in NO_BREAK_BEFORE:
+            continue
+        sticky = left in NO_BREAK_AFTER and not a.endswith((",", ";", ":"))
+        balance = abs(aw-bw) / max_px
+        clause = -.35 if a.endswith((",", ":", ";", "—", "?", "!")) else 0
+        modifier = -.12 if right in COORDINATORS else 0
+        orphan = .55 if min(i, len(words)-i) == 1 and len(words) >= 4 else 0
+        choices.append((sticky, balance + clause + modifier + orphan, i, a, b))
+    return list(min(choices)[-2:]) if choices else None
+
 
 def reading_flags(source, target, seconds, source_rows, target_rows):
     """Heuristics for editorial review, not accessibility compliance cutoffs."""

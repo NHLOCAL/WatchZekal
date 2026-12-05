@@ -6,6 +6,7 @@ Rules: strictly paired cue IDs/times; latest start wins overlaps without flicker
 uncovered time after the intro uses the subtitle background.
 """
 import argparse
+from dataclasses import replace
 import bisect
 import json
 import math
@@ -144,12 +145,16 @@ def wrap(text, font, draw, stroke, default):
 
 
 class Renderer:
-    def __init__(self, assets, work, theme="classic", accent="teal", motif="none"):
+    def __init__(self, assets, work, theme="classic", accent="teal", motif="none", intro_image=None, title_font=None, intro_baked=False, strict_two_lines=False):
         self.assets = assets
         self.work = work
         self.cache = {}
         self.theme, self.accent, self.motif = theme, accent, motif
         self.sub_bg = self.background("subtitle.jpg")
+        self.intro_image = intro_image
+        self.title_font = title_font
+        self.intro_baked = intro_baked
+        self.strict_two_lines = strict_two_lines
         self.intro_bg = self.background("intro.jpg")
 
     def asset(self, name, subdir):
@@ -157,6 +162,15 @@ class Renderer:
         return candidate if candidate.is_file() else self.assets / name
 
     def background(self, name):
+        if name == "intro.jpg" and self.intro_image is not None:
+            with Image.open(self.intro_image) as image:
+                photo = ImageOps.fit(ImageOps.exif_transpose(image).convert("RGB"), (W, H), Image.Resampling.LANCZOS)
+            if self.intro_baked:
+                return photo
+            # More shade under the words than at the edges; preserve image detail.
+            shade = Image.new("L", (1, H))
+            shade.putdata([round(102 + 82 * max(0, 1 - abs(y - 390) / 235)) for y in range(H)])
+            return Image.composite(Image.new("RGB", (W, H), "#090F19"), photo, shade.resize((W, H)))
         if self.theme != "classic":
             return theme_background(self.theme, self.accent, (W,H), name=="intro.jpg", self.motif)
         with Image.open(self.asset(name, Path("backgrounds") / "songs")) as image:
@@ -171,7 +185,7 @@ class Renderer:
         rows = []
         wrapped=[]
         if self.theme!="classic":
-            logical=unicodedata.normalize("NFC",text).translate(YIDDISH_LIGATURES)
+            logical=unicodedata.normalize("NFKC",text).translate(YIDDISH_LIGATURES)
             failed=False
             for para in logical.splitlines():
                 direct=direction(para,default)
@@ -183,8 +197,9 @@ class Renderer:
                     failed=True
                     break
                 wrapped.extend((line,direct) for line in lines)
-            if failed:wrapped=[]
-        if not wrapped:wrapped=wrap(text,font,draw,style.stroke,default)
+            if failed:return None
+        else:
+            wrapped=wrap(text,font,draw,style.stroke,default)
         for line, direct in wrapped:
             box = draw.textbbox((0, 0), line, font=font, direction=direct, stroke_width=style.stroke)
             rows.append((line, direct, box))
@@ -207,7 +222,7 @@ class Renderer:
 
     def frame(self, name, upper=None, lower=None, intro=False, duration=None):
         frame = (self.intro_bg if intro else self.sub_bg).copy()
-        if upper is not None:
+        if upper is not None and not (intro and self.intro_baked):
             draw = ImageDraw.Draw(frame)
             styles = (TITLE, ARTIST) if intro else (SOURCE, TARGET)
             if self.theme!="classic":
@@ -215,17 +230,29 @@ class Renderer:
                         Style("Assistant-Regular.ttf",58,"#CFE2E5","#090F19",0)) if intro else (
                         Style("Assistant-Bold.ttf",62,"#F7F9F9","#090F19",0),
                         Style("Assistant-Regular.ttf",60,"#D8E9EB","#090F19",0))
+            if intro and self.title_font is not None:
+                styles = (replace(styles[0], font=str(self.title_font)), styles[1])
+            if intro and self.intro_image is not None:
+                styles = tuple(replace(style, fill="#F7F9F9", outline="#090F19", stroke=1) for style in styles)
             sy = 40
             gap = 15
             top, bottom = 50, H-60
-            for scale in (1, .95, .90, .85, .80, .75, .70, .65):
+            strict = self.strict_two_lines and not intro
+            scales = (1,) if strict else (1, .95, .90, .85, .80, .75, .70, .65)
+            for scale in scales:
                 a = self.layout(draw, upper, styles[0], "rtl", scale)
                 b = self.layout(draw, lower, styles[1], "rtl", scale)
+                if a is None or b is None:
+                    continue
+                if strict and (len(a[1]) != 1 or len(b[1]) != 1):
+                    continue
                 ah, bh = self.extent(a, gap), self.extent(b, gap)
                 total = ah + sy + bh
                 if total <= bottom-top and (self.theme=="classic" or max(len(a[1]),len(b[1]))<=2):
                     break
             else:
+                if strict:
+                    raise ValueError(f"{name}: each language must fit one visible row at the theme’s nominal font size; split the paired cue at a reviewed boundary")
                 raise ValueError(f"{name}: text too long for readable layout; split the paired cue")
             y = round((top+bottom-total)/2)
             if intro:
@@ -282,7 +309,10 @@ def audio_frames(path):
 def run(args):
     if not features.check("raqm"):
         raise ValueError("Pillow must include RAQM for correct Hebrew/Yiddish shaping")
+    if args.intro_baked and (args.intro_image is None or args.title_font is not None):
+        raise ValueError("--intro-baked requires --intro-image and cannot be combined with --title-font")
     inputs = [p.resolve() for p in (args.audio, args.source, args.target)]
+    inputs += [p.resolve() for p in (args.intro_image, args.title_font) if p is not None]
     output = args.output.resolve()
     if output in inputs:
         raise ValueError("output must not overwrite an input")
@@ -306,7 +336,7 @@ def run(args):
         print(f"{overlap_count} overlapping cues; latest start wins, earlier cue resumes if still active.", file=sys.stderr)
     with tempfile.TemporaryDirectory(prefix=".watch-render-", dir=output.parent) as temp:
         work = Path(temp)
-        r = Renderer(args.assets, work, args.theme, args.accent, args.motif)
+        r = Renderer(args.assets, work, args.theme, args.accent, args.motif, args.intro_image, args.title_font, args.intro_baked, args.strict_two_lines)
         seq = timeline(src, frames)
         required = {key for key, _ in seq}
         if "intro" in required:
@@ -348,6 +378,10 @@ def main():
     parser.add_argument("--theme", choices=("classic","halo","folio"), default="classic")
     parser.add_argument("--accent", choices=tuple(ACCENTS), default="teal")
     parser.add_argument("--motif", choices=MOTIFS, default="none")
+    parser.add_argument("--strict-two-lines", action="store_true", help="Require one visible subtitle row per language at nominal size")
+    parser.add_argument("--intro-image", type=Path, help="Local per-song opener background; only visible before the first cue")
+    parser.add_argument("--intro-baked", action="store_true", help="Use prepared title artwork as-is, with fit/crop only; requires --intro-image")
+    parser.add_argument("--title-font", type=lambda p:Path(p).resolve(), help="Optional local title font (e.g. a serif TTF; include glyphs required by the title)")
     try:
         return run(parser.parse_args())
     except (ValueError, OSError, subprocess.SubprocessError) as e:

@@ -1,6 +1,9 @@
-import os, unittest
+import subprocess, sys, unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from PIL import Image
 from unittest.mock import patch
-from render_watch import Cue
+from render_watch import Cue, Renderer
 from rhyme_text import payload, validate, request
 from lyric_style import safest_break, reading_flags, background
 
@@ -34,4 +37,31 @@ class TestRhymeAndStyle(unittest.TestCase):
     self.assertLess(max(im.getpixel((640,210))),45)
     self.assertLess(max(im.getpixel((640,468))),45)
 
+ def test_only_opener_uses_custom_art_and_preserves_safe_contrast(self):
+  with TemporaryDirectory() as d:
+   base=Path(d); art=base / "synthetic.png"
+   Image.new("RGB",(900,900),"white").save(art)
+   custom=Renderer(base,base,theme="halo",intro_image=art)
+   standard=Renderer(base,base,theme="halo")
+   self.assertEqual(custom.sub_bg.tobytes(),standard.sub_bg.tobytes())
+   self.assertNotEqual(custom.intro_bg.tobytes(),standard.intro_bg.tobytes())
+   self.assertLess(max(custom.intro_bg.getpixel((640,390))),100)
+   baked=Renderer(base,base,theme="halo",intro_image=art,intro_baked=True)
+   baked.frame("opener","not drawn","also not drawn",intro=True)
+   with Image.open(base / "opener.png") as im:
+    self.assertEqual(im.getextrema(), ((255,255),)*3)
+
+ def test_wrap_does_not_strand_open_punctuation(self):
+  lines=safest_break("sunset near ( the oak tree)",len,18)
+  self.assertIsNotNone(lines)
+  self.assertFalse(lines[0].endswith("("))
+
+ def test_mms_acknowledgment_runs_without_optional_deps(self):
+  script=Path(__file__).with_name("review_mms.py")
+  res=subprocess.run([sys.executable,str(script),"--srt","x","--mix","x","--lang","eng",
+                      "--first","1","--last","2","--offset","0"], capture_output=True,text=True)
+  self.assertEqual(res.returncode,2)
+  self.assertIn("CC BY-NC",res.stderr)
+
 if __name__=="__main__":unittest.main()
+
