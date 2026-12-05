@@ -455,10 +455,12 @@ def run(args):
         r = Renderer(args.assets, work, args.theme, args.accent, args.motif, args.intro_image, args.title_font, args.intro_baked, args.strict_two_lines, args.caption_image, caption_blur, style)
         seq = timeline(src, outro_start if outro_video else frames, None if outro_video else outro_start)
         from caption_fades import intro_frames, render_edges
+        from sponsor_fade import fade_frames, sponsor_filter
+        sponsor_fade = fade_frames(motion_seconds, style["sponsor"]["fade_ms"], FPS) if outro_video else 0
         required = {key for key, _ in seq}
         if "intro" in required:
             r.frame("intro", args.title, args.artist, intro=True)
-        if "blank" in required or intro_frames(seq, style["caption_fades"], FPS):
+        if "blank" in required or sponsor_fade or intro_frames(seq, style["caption_fades"], FPS):
             r.frame("blank")
         if "outro" in required:
             seq = seq[:-1] + prepare_outro(work, args.outro_image, seq[-1][1])
@@ -482,16 +484,19 @@ def run(args):
         if outro_video is not None:
             filters = (
                 f"[0:v]fps=25,tpad=stop_mode=clone:stop=1,format=yuv420p,trim=end_frame={outro_start},setsar=1,setpts=PTS-STARTPTS[body];"
-                f"[2:v]trim=end_frame={motion_seconds * FPS},format=yuv420p,setsar=1,setpts=PTS-STARTPTS[sponsor];"
-                f"[body][sponsor]concat=n=2:v=1:a=0,fps=25[{composite}]"
+                + sponsor_filter(2, motion_seconds, FPS, backdrop_index=3 if sponsor_fade else None,
+                                 fade_count=sponsor_fade) + ";"
+                + f"[body][sponsor]concat=n=2:v=1:a=0,fps=25[{composite}]"
             )
             command += ["-i", str(outro_video.resolve())]
+            if sponsor_fade:
+                command += ["-loop", "1", "-framerate", str(FPS), "-i", str(work / "blank.png")]
         if spans:
             first = frame_at(src[0].start)
             overlay = prepare_overlay(work, args.audio.resolve(), spans, first, FPS, frames)
             command += ["-f", "concat", "-safe", "1", "-i", str(overlay)]
             filters = (filters or "[0:v]fps=25,format=yuv420p[composite]") + ";" + overlay_graph(
-                3 if outro_video is not None else 2, first, FPS)
+                (3 + bool(sponsor_fade)) if outro_video is not None else 2, first, FPS)
         if filters:
             command += ["-filter_complex_threads", "1", "-filter_complex", filters, "-map", "[v]", "-map", "1:a:0"]
         else:
