@@ -19,6 +19,7 @@ CHOICES = {
 }
 DEFAULTS = {"theme": "paper", "accent": "amber", "motif": "none", "intro_baked": True}
 MODEL = "gemini-4-argon"
+DEFAULT_OUTRO = HERE.parent / "assets" / "brand" / "alefbot-end-credit.png"
 
 def manifest(path):
     def no_duplicates(pairs):
@@ -49,11 +50,13 @@ def manifest(path):
             raise ValueError(f"Unsupported {key}: {raw[key]}")
     if "intro_baked" in raw and not raw.get("intro_image"):
         raise ValueError("intro_baked requires intro_image")
-    if "outro_seconds" in raw and not raw.get("outro_image"):
-        raise ValueError("outro_seconds requires outro_image")
     data = DEFAULTS | raw
     for key in PATHS & data.keys():
         data[key] = (path.absolute().parent / data[key]).resolve()
+    if not data.get("outro_image") and DEFAULT_OUTRO.is_file():
+        data["outro_image"] = DEFAULT_OUTRO
+    if "outro_seconds" in raw and not data.get("outro_image"):
+        raise ValueError("outro_seconds requires outro_image or the packaged end card")
     if len({data[key] for key in ("audio", "source", "hebrew", "video")}) != 4:
         raise ValueError("Audio, source, Hebrew and video paths must be distinct")
     return data

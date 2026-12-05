@@ -32,3 +32,7 @@ Set `theme` to `night` for off-white source and pale-teal Hebrew on warm charcoa
 4. **Render privately.** `python song_subtitler/produce_song.py song.json render` rechecks the lyrics and writes a local video. No network request or upload is made. Existing video/translation files aren't overwritten; choose new outputs for new revisions. Check the first vocal phrasing, a rapid caption and the final one at phone scale before any separately approved publication.
 
 For multiple songs, reuse the same four commands on multiple manifests. Keep planning, editable translation output and rendering separate so an artwork or layout correction does not require another billed translation.
+
+### Standard end credit
+
+The manifest workflow uses the bundled Alef Bot end card by default. It credits the tool without a link or fake button and stays clear of the lyrics. Use prepared per-song illustration variants via `caption_image` with `theme: night`; keep both centered caption bands free from visual noise and verify light type at phone size. A separately specified `outro_image` takes precedence. The lower-level renderer does not add a card unless explicitly enabled.

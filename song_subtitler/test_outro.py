@@ -42,7 +42,8 @@ class OutroTest(unittest.TestCase):
             self.assertEqual(custom.sub_bg.getextrema(), ((29,29),(46,46),(47,47)))
 
     def test_manifest_options_and_validation(self):
-        with TemporaryDirectory() as d:
+        from unittest.mock import patch
+        with TemporaryDirectory() as d, patch("produce_song.DEFAULT_OUTRO", Path(d) / "default.png"):
             src = Path(d) / "manifest.json"
             base = dict(title="Synthetic", artist="Artist", audio="a.wav", source="s.srt",
                         hebrew="h.srt", video="out.mp4", theme="night")
@@ -60,6 +61,9 @@ class OutroTest(unittest.TestCase):
             src.write_text(json.dumps(base), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "requires outro_image"):
                 manifest(src)
+            default = Path(d) / "default.png"
+            default.touch()
+            self.assertEqual(manifest(src)["outro_image"], default)
 
 
 if __name__ == "__main__":
