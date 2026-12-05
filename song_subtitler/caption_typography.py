@@ -4,7 +4,7 @@ from io import BytesIO
 from pathlib import Path
 import unicodedata
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, features
 
 from song_style import load_style
 
@@ -114,12 +114,17 @@ class CaptionTypography:
 
 
 def apply_caption_blur(image, style=None):
-    """Fixed local contrast panel for unprepared art (apply at most once)."""
+    """Feather a single contrast layer, weighted by the local brightness of the art."""
     panel = load_style(style)["panel"]
     original = image.convert("RGB")
     softened = original.filter(ImageFilter.GaussianBlur(radius=panel["blur_radius"]))
-    tinted = Image.blend(softened, Image.new("RGB", original.size, panel["tint"]), panel["tint_opacity"])
+    strength = min(0.66, panel["tint_opacity"] * 1.4)
+    tinted = Image.blend(softened, Image.new("RGB", original.size, panel["tint"]), strength)
     mask = Image.new("L", original.size)
     bounds = tuple(panel[name] for name in ("left", "top", "right", "bottom"))
     ImageDraw.Draw(mask).rounded_rectangle(bounds, radius=panel["corner_radius"], fill=255)
-    return Image.composite(tinted, original, mask.filter(ImageFilter.GaussianBlur(radius=panel["edge_feather"])))
+    spatial = mask.filter(ImageFilter.GaussianBlur(radius=panel["edge_feather"]))
+    # Smooth the brightness map first: this should follow broad highlights, not ink edges.
+    luminance = original.convert("L").filter(ImageFilter.GaussianBlur(radius=17))
+    detail = luminance.point(lambda value: round(255 * (0.28 + 0.72 * min(1, max(0, (value - 44) / 60)))))
+    return Image.composite(tinted, original, ImageChops.multiply(spatial, detail))

@@ -17,7 +17,7 @@
         "bottom": {"type": "integer", "minimum": 1, "maximum": 720},
         "corner_radius": {"type": "integer", "minimum": 0, "maximum": 80},
         "blur_radius": {"type": "number", "minimum": 0, "maximum": 80},
-        "edge_feather": {"type": "number", "minimum": 0, "maximum": 40},
+        "edge_feather": {"type": "number", "minimum": 0, "maximum": 80},
         "tint": {"$ref": "#/$defs/rgb"},
         "tint_opacity": {"type": "number", "minimum": 0, "maximum": 0.85}
       }
