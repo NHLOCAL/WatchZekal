@@ -1,0 +1,28 @@
+# Repeatable song subtitle workflow
+
+For every licensed or otherwise authorized recording, put the audio, reviewed source SRT, optional stanza notes, and optional intro art in a private local working folder. Do not commit the media, transcriptions, paid outputs, or API credentials. Use the same code and one JSON manifest per song:
+
+```json
+{
+  "title": "Synthetic Example",
+  "artist": "Example performer",
+  "audio": "original.wav",
+  "source": "source-reviewed.srt",
+  "hebrew": "hebrew-review.srt",
+  "video": "example-preview.mp4",
+  "context": "stanza-notes.md",
+  "intro_image": "intro.jpg",
+  "intro_baked": true,
+  "theme": "folio",
+  "accent": "amber"
+}
+```
+
+Everything resolves relative to the manifest. `intro_image` is optional. Baked title cards (the default with an image) already contain large serif title, artist and the current brand mark. For unlettered art set `intro_baked: false`; an optional `title_font` points to a local serif TTF, not the subtitle font. Subtitle typefaces come from the repo's assets directory or the optional `assets` folder.
+
+1. **Prepare the source.** Verify it against the same performance; identify rough words and repeated refrain. Start with one natural sung clause per cue when possible. In `stanza-notes.md`, list stanza cue ranges, factual context, and optional useful rhyme opportunities; don't add third-party lyrics or secrets. Natural, accurate Hebrew is the priority. Do not force a rhyme or replicate every rhyme in the original.
+2. **Preview cost and inputs.** `python song_subtitler/produce_song.py song.json plan` shows stages without running them. `python song_subtitler/produce_song.py song.json translate` sizes the text without calling the API. Only when ready, `python song_subtitler/produce_song.py song.json translate --live` sends one text-only Argon request; the script never re-transcribes audio or retries automatically. Use a configured authenticated environment and never place the key in the manifest. For regression tests use `translate --response-file reviewed-response.json` instead.
+3. **Review and check.** `python song_subtitler/produce_song.py song.json check` verifies exact shared IDs/timecodes and measures the renderer's nominal font width. More than one physical row in either language blocks rendering. Shorten Hebrew without losing meaning, or split both languages at a reviewed sung boundary and keep IDs/timecodes identical on the two SRTs. Fast reading and very short/long intervals are separate advisory flags. Optional MMS review is described in [LYRIC_V2.md](LYRIC_V2.md); it is an audit, not a bulk timing replacement.
+4. **Render privately.** `python song_subtitler/produce_song.py song.json render` rechecks the lyrics and writes a local video. No network request or upload is made. Existing video/translation files aren't overwritten; choose new outputs for new revisions. Check the first vocal phrasing, a rapid caption and the final one at phone scale before any separately approved publication.
+
+For multiple songs, reuse the same four commands on multiple manifests. Keep planning, editable translation output and rendering separate so an artwork or layout correction does not require another billed translation.
