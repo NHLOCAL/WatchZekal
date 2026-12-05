@@ -37,4 +37,5 @@ class InstrumentalMotionTest(unittest.TestCase):
             with Image.open(path.parent / "cue-00000050.png") as im:
                 self.assertIsNone(im.getchannel("A").getbbox())
             with Image.open(path.parent / "cue-00000075.png") as im:
+                self.assertEqual(im.size, (342, 108))
                 self.assertIsNotNone(im.getchannel("A").getbbox())

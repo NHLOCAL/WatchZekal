@@ -6,7 +6,7 @@ import sys
 
 from PIL import Image, ImageDraw
 
-OVERLAY_SIZE = (268, 84)
+OVERLAY_SIZE = (342, 108)
 
 
 def parse_intervals(value):
