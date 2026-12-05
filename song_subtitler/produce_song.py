@@ -9,17 +9,19 @@ import subprocess
 import sys
 import unicodedata
 
+from song_style import load_style
+
 HERE = Path(__file__).resolve().parent
 REQUIRED = {"title", "artist", "audio", "source", "hebrew", "video"}
-PATHS = {"audio", "source", "hebrew", "video", "intro_image", "outro_image", "caption_image", "title_font", "assets", "context"}
+PATHS = {"audio", "source", "hebrew", "video", "intro_image", "outro_image", "outro_video", "caption_image", "title_font", "assets", "context"}
 CHOICES = {
     "theme": {"classic", "halo", "folio", "paper", "night"},
     "accent": {"teal", "amber", "violet", "blue", "rose", "olive"},
     "motif": {"none", "horizon", "rings", "ridge"},
 }
-DEFAULTS = {"theme": "paper", "accent": "amber", "motif": "none", "intro_baked": True}
+DEFAULTS = {"theme": "night", "accent": "amber", "motif": "none", "intro_baked": True}
 MODEL = "gemini-4-argon"
-DEFAULT_OUTRO = HERE.parent / "assets" / "brand" / "alefbot-end-credit.png"
+DEFAULT_OUTRO = HERE.parent / "assets" / "brand" / "alefbot-sponsor-v10.mp4"
 
 def manifest(path):
     def no_duplicates(pairs):
@@ -32,14 +34,17 @@ def manifest(path):
     raw = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=no_duplicates)
     if not isinstance(raw, dict):
         raise ValueError("Manifest must be a JSON object")
-    allowed = REQUIRED | PATHS | CHOICES.keys() | {"intro_baked", "outro_seconds"}
+    allowed = REQUIRED | PATHS | CHOICES.keys() | {"intro_baked", "outro_seconds", "caption_blur", "style"}
     missing, extra = REQUIRED - raw.keys(), raw.keys() - allowed
     if missing or extra:
         raise ValueError(f"Missing fields: {sorted(missing)}; unsupported fields: {sorted(extra)}")
     for key in raw:
-        if key == "intro_baked":
+        if key in {"intro_baked", "caption_blur"}:
             if not isinstance(raw[key], bool):
-                raise ValueError("intro_baked must be true or false")
+                raise ValueError(f"{key} must be true or false")
+        elif key == "style":
+            if not isinstance(raw[key], (str, dict)) or raw[key] == "":
+                raise ValueError("style must be a relative JSON path or an inline object")
         elif key == "outro_seconds":
             seconds = raw[key]
             if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not 1 <= seconds <= 30 or not math.isfinite(seconds):
@@ -51,12 +56,25 @@ def manifest(path):
     if "intro_baked" in raw and not raw.get("intro_image"):
         raise ValueError("intro_baked requires intro_image")
     data = DEFAULTS | raw
+    style_input = data.get("style")
+    if isinstance(style_input, str):
+        style_input = (path.absolute().parent / style_input).resolve()
+    data["style"] = load_style(style_input)
+    motion_seconds = data["style"]["sponsor"]["seconds"]
     for key in PATHS & data.keys():
         data[key] = (path.absolute().parent / data[key]).resolve()
-    if not data.get("outro_image") and DEFAULT_OUTRO.is_file():
-        data["outro_image"] = DEFAULT_OUTRO
-    if "outro_seconds" in raw and not data.get("outro_image"):
-        raise ValueError("outro_seconds requires outro_image or the packaged end card")
+    if data.get("caption_blur") and not data.get("caption_image"):
+        raise ValueError("caption_blur requires caption_image")
+    if data.get("outro_image") and data.get("outro_video"):
+        raise ValueError("Choose only one outro asset")
+    if not data.get("outro_image") and not data.get("outro_video") and DEFAULT_OUTRO.is_file():
+        if motion_seconds != load_style()["sponsor"]["seconds"]:
+            raise ValueError("Overriding sponsor duration requires an explicit matching outro_video")
+        data["outro_video"] = DEFAULT_OUTRO
+    if data.get("outro_video") and data.get("outro_seconds") not in (None, motion_seconds):
+        raise ValueError("outro_seconds conflicts with the motion sponsor duration in style")
+    if "outro_seconds" in raw and not (data.get("outro_video") or data.get("outro_image")):
+        raise ValueError("outro_seconds requires an outro asset")
     if len({data[key] for key in ("audio", "source", "hebrew", "video")}) != 4:
         raise ValueError("Audio, source, Hebrew and video paths must be distinct")
     return data
@@ -68,29 +86,37 @@ def check(data):
     he = read_srt(data["hebrew"])
     if [(c.num, c.start, c.end) for c in src] != [(c.num, c.start, c.end) for c in he]:
         raise ValueError("Source and Hebrew must have exactly the same ordered cue IDs and times")
+    from caption_typography import CaptionTypography
+    assets = data.get("assets", ASSETS)
+    approved = CaptionTypography(assets, style=data.get("style")) if data["theme"] == "night" else None
     use = [SOURCE, TARGET] if data["theme"] == "classic" else [("Assistant-Bold.ttf", 62, 0), ("Assistant-Regular.ttf", 60, 0)]
     styles = [(s.font, s.size, s.stroke) if hasattr(s, "font") else s for s in use]
-    assets = data.get("assets", ASSETS)
     def load(name, px):
         nested = assets / "fonts" / name
         return ImageFont.truetype(str(nested if nested.is_file() else assets / name), px, layout_engine=ImageFont.Layout.RAQM)
-    faces = [load(s[0], s[1]) for s in styles]
+    faces = [None, None] if approved else [load(s[0], s[1]) for s in styles]
     dr = ImageDraw.Draw(Image.new("RGB", (W, 16)))
+    width = approved.max_width if approved else WIDTH
     width_flags = []
     rate_flags = []
     for left, right in zip(src, he):
         for lang, cue, face, style in zip(("source", "hebrew"), (left, right), faces, styles):
-            value = " ".join(unicodedata.normalize("NFKC", cue.text).translate(YIDDISH_LIGATURES).split())
-            box = dr.textbbox((0, 0), value, font=face, direction=direction(value, "rtl"), stroke_width=style[2])
-            measured = box[2] - box[0]
-            if measured > WIDTH or len(cue.text.splitlines()) != 1:
-                width_flags.append({"cue": cue.num, "track": lang, "width_px": measured,
-                                    "explicit_rows": len(cue.text.splitlines())})
+            rows = len(cue.text.splitlines())
+            if rows != 1:
+                measured = None
+            elif approved:
+                measured = approved.measure(cue.text, lang)
+            else:
+                value = " ".join(unicodedata.normalize("NFKC", cue.text).translate(YIDDISH_LIGATURES).split())
+                box = dr.textbbox((0, 0), value, font=face, direction=direction(value, "rtl"), stroke_width=style[2])
+                measured = box[2] - box[0]
+            if measured is None or measured > width:
+                width_flags.append({"cue": cue.num, "track": lang, "width_px": measured, "explicit_rows": rows})
         duration = (left.end-left.start)/1000
         cps = len(" ".join(right.text.split()))/duration
         if not 1.2 <= duration <= 7 or cps > 17:
             rate_flags.append({"cue": left.num, "seconds": round(duration,3), "hebrew_cps": round(cps,1)})
-    return {"cues": len(src), "limit_rows_total": 2, "width_px": WIDTH,
+    return {"cues": len(src), "limit_rows_total": 2, "width_px": width,
             "needs_layout_edit": width_flags, "advisory_pacing": rate_flags}
 
 def commands(data, args):
@@ -109,11 +135,15 @@ def commands(data, args):
               str(data["video"]), "--title", data["title"], "--artist", data["artist"],
               "--theme", data["theme"], "--accent", data["accent"], "--motif", data["motif"],
               "--strict-two-lines"]
-    for field in ("assets", "intro_image", "title_font", "outro_image", "caption_image"):
+    for field in ("assets", "intro_image", "title_font", "outro_image", "outro_video", "caption_image"):
         if data.get(field):
             render.extend(["--" + field.replace("_", "-"), str(data[field])])
     if data.get("intro_image") and data["intro_baked"]:
         render += ["--intro-baked"]
+    if data.get("style") != load_style():
+        render += ["--style-json", json.dumps(data["style"], sort_keys=True)]
+    if data.get("caption_blur"):
+        render += ["--caption-blur"]
     if "outro_seconds" in data:
         render += ["--outro-seconds", str(data["outro_seconds"])]
     return translate, render
@@ -146,6 +176,8 @@ def main(argv=None):
             return 2
         if args.step == "check":
             return 0
+        if data["theme"] == "night" and not (data.get("outro_video") or data.get("outro_image")):
+            raise ValueError("Approved sponsor not found; supply outro_video or restore the packaged motion clip.")
         return subprocess.run(render, check=False).returncode
     except (OSError, ValueError, subprocess.SubprocessError) as err:
         print(f"produce_song: {err}", file=sys.stderr)

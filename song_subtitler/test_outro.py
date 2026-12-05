@@ -79,11 +79,13 @@ class OutroTest(unittest.TestCase):
             self.assertEqual(cmd[cmd.index("--caption-image")+1], str(Path(d) / "caption.jpg"))
             del base["outro_image"]
             src.write_text(json.dumps(base), encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "requires outro_image"):
+            with self.assertRaisesRegex(ValueError, "requires an outro asset"):
                 manifest(src)
             default = Path(d) / "default.png"
+            del base["outro_seconds"]
+            src.write_text(json.dumps(base), encoding="utf-8")
             default.touch()
-            self.assertEqual(manifest(src)["outro_image"], default)
+            self.assertEqual(manifest(src)["outro_video"], default)
 
 
 if __name__ == "__main__":

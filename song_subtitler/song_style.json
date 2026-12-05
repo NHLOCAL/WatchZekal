@@ -1,0 +1,11 @@
+{
+  "width": 1088,
+  "source": {"size": 74, "center_y": 312, "color": "#EAE0CF"},
+  "hebrew": {"size": 82, "center_y": 410, "color": "#FAF6EE"},
+  "panel": {
+    "left": 56, "top": 222, "right": 1224, "bottom": 496,
+    "corner_radius": 24, "blur_radius": 27, "edge_feather": 5,
+    "tint": "#131823", "tint_opacity": 0.33
+  },
+  "sponsor": {"seconds": 10}
+}

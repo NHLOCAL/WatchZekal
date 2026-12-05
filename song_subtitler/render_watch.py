@@ -21,6 +21,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageStat, features
 
+from song_style import load_style
+from caption_typography import CaptionTypography, apply_caption_blur
 from lyric_style import ACCENTS, MOTIFS, background as theme_background, safest_break, reading_flags
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
@@ -145,14 +147,17 @@ def wrap(text, font, draw, stroke, default):
 
 
 class Renderer:
-    def __init__(self, assets, work, theme="classic", accent="teal", motif="none", intro_image=None, title_font=None, intro_baked=False, strict_two_lines=False, caption_image=None):
+    def __init__(self, assets, work, theme="classic", accent="teal", motif="none", intro_image=None, title_font=None, intro_baked=False, strict_two_lines=False, caption_image=None, caption_blur=False, style=None):
         self.assets = assets
         self.work = work
         self.cache = {}
         self.theme, self.accent, self.motif = theme, accent, motif
         self.intro_image = intro_image
         self.caption_image = caption_image
+        self.caption_type = CaptionTypography(assets, style=style) if theme == "night" else None
         self.sub_bg = self.background("subtitle.jpg")
+        if caption_blur:
+            self.sub_bg = apply_caption_blur(self.sub_bg, style)
         self.title_font = title_font
         self.intro_baked = intro_baked
         self.strict_two_lines = strict_two_lines
@@ -226,6 +231,12 @@ class Renderer:
 
     def frame(self, name, upper=None, lower=None, intro=False, duration=None):
         frame = (self.intro_bg if intro else self.sub_bg).copy()
+        if upper is not None and not intro and self.caption_type:
+            draw = ImageDraw.Draw(frame)
+            self.caption_type.draw(draw, upper, "source")
+            self.caption_type.draw(draw, lower, "hebrew")
+            frame.save(self.work / (name+".png"), compress_level=1)
+            return
         if upper is not None and not (intro and self.intro_baked):
             draw = ImageDraw.Draw(frame)
             styles = (TITLE, ARTIST) if intro else (SOURCE, TARGET)
@@ -353,15 +364,42 @@ def audio_frames(path):
     return math.ceil(float(duration) * FPS)
 
 
+def validate_outro_video(path, seconds):
+    probe = subprocess.run(
+        ["ffprobe", "-v", "error", "-count_frames", "-show_entries",
+         "stream=codec_type,width,height,avg_frame_rate,nb_read_frames",
+         "-of", "json", str(path.resolve())],
+        check=True, capture_output=True, text=True,
+    )
+    streams = json.loads(probe.stdout).get("streams", [])
+    if len(streams) != 1 or streams[0].get("codec_type") != "video":
+        raise ValueError("Sponsor must contain exactly one video stream and no audio.")
+    video = streams[0]
+    required = (W, H, f"{FPS}/1", str(seconds * FPS))
+    values = tuple(video.get(k) for k in ("width", "height", "avg_frame_rate", "nb_read_frames"))
+    if values != required:
+        raise ValueError(f"Sponsor must be exactly 1280×720, 25 fps and {seconds} s.")
+
+
 def run(args):
     if not features.check("raqm"):
         raise ValueError("Pillow must include RAQM for correct Hebrew/Yiddish shaping")
     if args.intro_baked and (args.intro_image is None or args.title_font is not None):
         raise ValueError("--intro-baked requires --intro-image and cannot be combined with --title-font")
     inputs = [p.resolve() for p in (args.audio, args.source, args.target)]
-    if args.outro_seconds is not None and args.outro_image is None:
-        raise ValueError("--outro-seconds requires --outro-image")
-    inputs += [p.resolve() for p in (args.intro_image, args.title_font, args.outro_image, args.caption_image) if p is not None]
+    style = load_style(json.loads(args.style_json) if getattr(args, "style_json", None) else None)
+    motion_seconds = style["sponsor"]["seconds"]
+    outro_video = getattr(args, "outro_video", None)
+    caption_blur = getattr(args, "caption_blur", False)
+    if caption_blur and args.caption_image is None:
+        raise ValueError("--caption-blur requires --caption-image")
+    if args.outro_seconds is not None and args.outro_image is None and outro_video is None:
+        raise ValueError("--outro-seconds requires an outro asset")
+    if args.outro_image is not None and outro_video is not None:
+        raise ValueError("Choose only one outro asset")
+    if outro_video is not None and args.outro_seconds not in (None, motion_seconds):
+        raise ValueError("--outro-seconds conflicts with the motion sponsor duration in the profile")
+    inputs += [p.resolve() for p in (args.intro_image, args.title_font, args.outro_image, outro_video, args.caption_image) if p is not None]
     output = args.output.resolve()
     if output in inputs:
         raise ValueError("output must not overwrite an input")
@@ -377,7 +415,10 @@ def run(args):
         if cue.end > frames*FRAME_MS+250:
             raise ValueError(f"cue {cue.num} ends more than 250 ms beyond the audio")
     outro_start = None
-    if args.outro_image is not None:
+    if outro_video is not None:
+        validate_outro_video(outro_video, motion_seconds)
+        outro_start, frames = outro_timing(src, audio_frame_count, motion_seconds)
+    elif args.outro_image is not None:
         seconds = DEFAULT_OUTRO_SECONDS if args.outro_seconds is None else args.outro_seconds
         outro_start, frames = outro_timing(src, audio_frame_count, seconds)
     overlap_count = 0
@@ -389,8 +430,8 @@ def run(args):
         print(f"{overlap_count} overlapping cues; latest start wins, earlier cue resumes if still active.", file=sys.stderr)
     with tempfile.TemporaryDirectory(prefix=".watch-render-", dir=output.parent) as temp:
         work = Path(temp)
-        r = Renderer(args.assets, work, args.theme, args.accent, args.motif, args.intro_image, args.title_font, args.intro_baked, args.strict_two_lines, args.caption_image)
-        seq = timeline(src, frames, outro_start)
+        r = Renderer(args.assets, work, args.theme, args.accent, args.motif, args.intro_image, args.title_font, args.intro_baked, args.strict_two_lines, args.caption_image, caption_blur, style)
+        seq = timeline(src, outro_start if outro_video else frames, None if outro_video else outro_start)
         required = {key for key, _ in seq}
         if "intro" in required:
             r.frame("intro", args.title, args.artist, intro=True)
@@ -411,10 +452,20 @@ def run(args):
         stream.write_text("\n".join(lines)+"\n", encoding="ascii")
         sample = work/"render.mp4"
         command = ["ffmpeg", "-nostdin", "-v", "error", "-f", "concat", "-safe", "1",
-                   "-i", str(stream), "-i", str(args.audio.resolve()), "-map", "0:v:0", "-map", "1:a:0",
-                   "-vf", "fps=25,format=yuv420p", "-t", f"{frames/FPS:.2f}", "-c:v", "libx264",
-                   "-preset", "veryfast", "-tune", "stillimage", "-crf", "18", "-threads:v", "4",
-                   "-c:a", "aac", "-b:a", "192k"]
+                   "-i", str(stream), "-i", str(args.audio.resolve())]
+        if outro_video is not None:
+            video_filters = (
+                f"[0:v]fps=25,tpad=stop_mode=clone:stop=1,format=yuv420p,trim=end_frame={outro_start},setsar=1,setpts=PTS-STARTPTS[body];"
+                f"[2:v]trim=end_frame={motion_seconds * FPS},format=yuv420p,setsar=1,setpts=PTS-STARTPTS[sponsor];"
+                "[body][sponsor]concat=n=2:v=1:a=0,fps=25[v]"
+            )
+            command += ["-i", str(outro_video.resolve()), "-filter_complex_threads", "1",
+                        "-filter_complex", video_filters, "-map", "[v]", "-map", "1:a:0"]
+        else:
+            command += ["-map", "0:v:0", "-map", "1:a:0", "-vf", "fps=25,format=yuv420p"]
+        command += ["-t", f"{frames/FPS:.2f}", "-c:v", "libx264", "-preset", "veryfast",
+                    "-tune", "stillimage", "-crf", "18", "-threads:v", "4",
+                    "-c:a", "aac", "-b:a", "192k"]
         if frames > audio_frame_count:
             command += ["-af", "apad"]
         command += ["-movflags", "+faststart", str(sample)]
@@ -438,6 +489,9 @@ def main():
     parser.add_argument("--motif", choices=MOTIFS, default="none")
     parser.add_argument("--strict-two-lines", action="store_true", help="Require one visible subtitle row per language at nominal size")
     parser.add_argument("--caption-image", type=Path, help="Local prepared, contrast-controlled background for the lyric frames only")
+    parser.add_argument("--style-json", help=argparse.SUPPRESS)
+    parser.add_argument("--caption-blur", action="store_true", help="Apply a local contrast panel to unprepared --caption-image")
+    parser.add_argument("--outro-video", type=Path, help="Local 25 fps motion sponsor without audio")
     parser.add_argument("--outro-image", type=Path, help="Local prepared credit card; begins after the last subtitle")
     parser.add_argument("--outro-seconds", type=float, help="Minimum seconds to show the credit card (default: 3.5; range: 1–30)")
     parser.add_argument("--intro-image", type=Path, help="Local per-song opener background; only visible before the first cue")

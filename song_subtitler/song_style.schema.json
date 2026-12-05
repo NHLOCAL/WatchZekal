@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WatchZekal lyric-video style overrides",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "width": {"type": "integer", "minimum": 480, "maximum": 1200},
+    "source": {"$ref": "#/$defs/textRow"},
+    "hebrew": {"$ref": "#/$defs/textRow"},
+    "panel": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "left": {"type": "integer", "minimum": 0, "maximum": 1279},
+        "top": {"type": "integer", "minimum": 0, "maximum": 719},
+        "right": {"type": "integer", "minimum": 1, "maximum": 1280},
+        "bottom": {"type": "integer", "minimum": 1, "maximum": 720},
+        "corner_radius": {"type": "integer", "minimum": 0, "maximum": 80},
+        "blur_radius": {"type": "number", "minimum": 0, "maximum": 80},
+        "edge_feather": {"type": "number", "minimum": 0, "maximum": 40},
+        "tint": {"$ref": "#/$defs/rgb"},
+        "tint_opacity": {"type": "number", "minimum": 0, "maximum": 0.85}
+      }
+    },
+    "sponsor": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"seconds": {"type": "integer", "minimum": 1, "maximum": 30}}
+    }
+  },
+  "$defs": {
+    "rgb": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"},
+    "textRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "size": {"type": "integer", "minimum": 40, "maximum": 120},
+        "center_y": {"type": "integer", "minimum": 100, "maximum": 620},
+        "color": {"$ref": "#/$defs/rgb"}
+      }
+    }
+  }
+}

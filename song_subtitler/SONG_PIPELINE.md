@@ -1,38 +1,36 @@
-# Repeatable song subtitle workflow
+# WatchZekal lyric-video workflow
 
-For every licensed or otherwise authorized recording, put the audio, reviewed source SRT, optional stanza notes, and optional title-card and credit-card artwork in a private local working folder. Do not commit the media, transcriptions, paid outputs, or API credentials. Use the same code and one JSON manifest per song:
+Use this for any authorized recording. Keep audio, references, SRTs, generated per-song artwork, outputs, and credentials out of Git. The editor and renderer are separate: only an explicit text-translation request uses the network, and a design revision never calls the API again.
+
+## One manifest, one runner
+
+Create `song.json` beside your local inputs:
 
 ```json
 {
-  "title": "Synthetic Example",
+  "title": "Synthetic example",
   "artist": "Example performer",
   "audio": "original.wav",
   "source": "source-reviewed.srt",
   "hebrew": "hebrew-review.srt",
-  "video": "example-preview.mp4",
-  "context": "stanza-notes.md",
-  "intro_image": "intro.jpg",
-  "intro_baked": true,
-  "outro_image": "alef-bot-credit.png",
-  "caption_image": "caption-background.jpg",
-  "theme": "paper",
-  "accent": "amber"
+  "intro_image": "intro-baked.png",
+  "caption_image": "caption-background.png",
+  "caption_blur": true,
+  "video": "example-v01.mp4"
 }
 ```
 
-Everything resolves relative to the manifest. `intro_image` is optional. Baked title cards (the default with an image) already contain large serif title, artist and the current brand mark. For unlettered art set `intro_baked: false`; an optional `title_font` points to a local serif TTF, not the subtitle font. Subtitle typefaces come from the repo's assets directory or the optional `assets` folder.
+All paths resolve beside the manifest. Install `pip install -r song_subtitler/requirements-render.txt`; Pillow must include RAQM. Install FFmpeg/FFprobe and the compatible static Noto Sans and Noto Sans Hebrew Regular/Bold TTFs (e.g. Debian `fonts-noto-core`), or place the four unmodified faces in the optional manifest `assets` directory or its `fonts/` subdirectory. Do not substitute similarly named variable fonts.
 
-For the credit at the end of each song, point `outro_image` to a local 16:9 card with the current Alef Bot logo and the exact text **תומלל ותורגם באמצעות אלף בוט**. Do not put a link on the card. The same approved card can be reused across manifests. The credit fades in gently from a matching paper color over 0.60 seconds, then stays fully visible; the fade is part of the card’s existing duration. Nothing is drawn over lyrics. It shows the card during the final 3.5 seconds to the nearest video frame (or the configured `outro_seconds`, range 1–30), never before the last subtitle ends. A longer instrumental tail plays normally before the card appears. If the remaining tail is shorter than the requested duration, it pads only the shortfall with silence. The full original audio is kept. The low-level renderer leaves the original output unchanged if no outro is supplied.
+1. **Verify the recorded source.** Identify the exact recording/version; verify questionable words, repeats and names against authorized sources and the audio. In English passages put embedded Hebrew terms in readable Latin transliteration that follows the recording; genuine switches into Hebrew/Yiddish keep their own script. Choose accurate timing at sung phrases; use [timing audit](LYRIC_V2.md) only when useful.
+2. **Translate the text, not the audio.** `python song_subtitler/produce_song.py song.json translate` previews request size. Append `--live` for exactly one bounded text-only Argon/Medium request in an approved authenticated environment, or `--response-file reviewed.json` to reuse a response without network. Optional `context` points to a local notes file. Preserve meaning, images, natural Hebrew, and recurring hooks. Rhyme where the source rhymes and a natural/faithful equivalent exists; don't force rhyme in an unrhymed source. Review what the model returns.
+3. **Pair and check.** Each cue uses the same ID and timings in both tracks and one visible row per language; the render uses precisely the same Noto font metrics as `python song_subtitler/produce_song.py song.json check`. If too wide, shorten without losing sense or split both lines at natural sung boundaries. `split_pair.py --help` supports reviewed phrase splits and local timing anchors; use `--require-phrase-pairs` for final work. `layout.json` distinguishes reviewed, original, and estimated timing; listen to estimates, don't treat them as alignments. Review reading-speed warnings; they do not block render by themselves.
+4. **Render and verify.** `python song_subtitler/produce_song.py song.json render` rechecks and produces a versioned private MP4 without overwriting an existing output or contacting an API. At phone scale check the intro, long/mixed-script and fast cues, the last frame, and the outro. No automatic upload or publishing.
 
-Set `theme` to `night` for off-white source and pale-teal Hebrew on warm charcoal, without a divider, frame, or decorative motif. Subtitle sizes and placement stay the same as `paper`. Optional `caption_image` uses a prepared 16:9 background for the caption sequence, including gaps between lyrics. It is fit/cropped without dimming or drawing any divider, and does not change the intro or end card. Keep the text area dark and low-detail for `night`; check contrast at phone scale before rendering.
+## Visual profile
 
-1. **Prepare the source.** Verify it against the same performance; identify rough words and repeated refrain. Start with one natural sung clause per cue when possible. In English source passages, use readable Latin-script spellings for embedded Hebrew terms, matching the audio and keeping spelling consistent. Preserve Hebrew script for genuine Hebrew or Yiddish passages, and keep the Hebrew translation in Hebrew. In `stanza-notes.md`, list stanza cue ranges, factual context, and any useful rhyme opportunities in source stanzas that actually rhyme; don't add third-party lyrics or secrets. Do not require rhyme in an unrhymed source stanza. In rhymed stanzas, accurate meaning and natural Hebrew take priority over rhyme.
-2. **Preview cost and inputs.** `python song_subtitler/produce_song.py song.json plan` shows stages without running them. `python song_subtitler/produce_song.py song.json translate` sizes the text without calling the API. Only when ready, `python song_subtitler/produce_song.py song.json translate --live` sends one text-only Argon request; the script never re-transcribes audio or retries automatically. Use a configured authenticated environment and never place the key in the manifest. For regression tests use `translate --response-file reviewed-response.json` instead.
-3. **Review and check.** `python song_subtitler/produce_song.py song.json check` verifies exact shared IDs/timecodes and measures the renderer's nominal font width. More than one physical row in either language blocks rendering. Shorten Hebrew without losing meaning, or split both languages at a reviewed sung boundary and keep IDs/timecodes identical on the two SRTs. Fast reading and very short/long intervals are separate advisory flags. Optional MMS review is described in [LYRIC_V2.md](LYRIC_V2.md); it is an audit, not a bulk timing replacement.
-4. **Render privately.** `python song_subtitler/produce_song.py song.json render` rechecks the lyrics and writes a local video. No network request or upload is made. Existing video/translation files aren't overwritten; choose new outputs for new revisions. Check the first vocal phrasing, a rapid caption and the final one at phone scale before any separately approved publication.
+Use one unique 16:9 baked intro per recording (large serif title, artist, official Ze Kal mark; an illustration integrated with the field, not two hard halves). Use a clean dark caption adaptation of the same imagery. For unblurred artwork enable the fixed local panel with `caption_blur: true`; omit it if the image already includes the panel. This avoids applying two blur passes, and there is no divider.
 
-For multiple songs, reuse the same four commands on multiple manifests. Keep planning, editable translation output and rendering separate so an artwork or layout correction does not require another billed translation.
+The approved default [style](song_style.json) keeps Noto Sans Regular source and Noto Sans Hebrew Bold translation close together, at 74/82px and up to 1088 px wide. The optional manifest `style` accepts a partial inline object or a path to an override JSON file, e.g. `{"panel":{"tint_opacity":0.41}}`. An override leaves all other fields unchanged; [schema](song_style.schema.json) lists valid overrides. If used, point `split_pair.py --style` to the same JSON (place inline overrides in a shared file before using both tools).
 
-### Standard end credit
-
-The manifest workflow uses the bundled Alef Bot end card by default. It credits the tool without a link or fake button and stays clear of the lyrics. Use prepared per-song illustration variants via `caption_image` with `theme: night`; keep both centered caption bands free from visual noise and verify light type at phone size. A separately specified `outro_image` takes precedence. The lower-level renderer does not add a card unless explicitly enabled.
+The bundled silent 10-second sponsor shows **תומלל ותורגם באמצעות אלף בוט** and **חפשו אותנו בגוגל** with the logo to the right, no ring or link, and moving waves behind stationary copy. It starts in the last ten seconds when possible, never over lyrics; if needed, only the shortage is added after the original audio. Override only through an explicitly approved local `outro_video` with 1280×720, 25 fps, no audio, and exactly the configured `style.sponsor.seconds`. The old still-card flag is for reproducing archival renders, not new songs.

@@ -1,3 +1,10 @@
+# כלי הכתוביות של זה קל
+
+לתהליך העדכני, כולל תרגום טקסט, חלוקת כתוביות ורינדור עם פרופיל העיצוב המאושר, ראו [תהליך הפקת השירים](SONG_PIPELINE.md).
+
+<details>
+<summary>מדריך לכלי הישן (GUI / runner)</summary>
+
 # יוצר סרטוני כתוביות - מדריך למשתמש
 
 ## תיאור
@@ -115,3 +122,5 @@ python runner.py
 ## רישיון
 
 [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0)
+
+</details>
