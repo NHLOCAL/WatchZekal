@@ -7,6 +7,10 @@
     "corner_radius": 24, "blur_radius": 27, "edge_feather": 5,
     "tint": "#131823", "tint_opacity": 0.33
   },
+  "opener": {
+    "center_x": 923, "top_y": 204, "title_width_px": 528, "title_px_limit": 188,
+    "min_title_gap": 21, "artist_size": 41, "artist_gap": 22, "ink": "#1C3534"
+  },
   "caption_fades": {"max_ms": 400, "min_gap_ms": 360, "intro_ms": 1200},
   "sponsor": {"seconds": 10}
 }

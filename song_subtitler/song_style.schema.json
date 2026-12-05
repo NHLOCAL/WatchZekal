@@ -22,6 +22,20 @@
         "tint_opacity": {"type": "number", "minimum": 0, "maximum": 0.85}
       }
     },
+    "opener": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "center_x": {"type": "integer", "minimum": 580, "maximum": 1090},
+        "top_y": {"type": "integer", "minimum": 177, "maximum": 380},
+        "title_width_px": {"type": "integer", "minimum": 240, "maximum": 640},
+        "title_px_limit": {"type": "integer", "minimum": 56, "maximum": 224},
+        "min_title_gap": {"type": "integer", "minimum": 12, "maximum": 65},
+        "artist_size": {"type": "integer", "minimum": 27, "maximum": 60},
+        "artist_gap": {"type": "integer", "minimum": 10, "maximum": 70},
+        "ink": {"$ref": "#/$defs/rgb"}
+      }
+    },
     "caption_fades": {
       "type": "object",
       "additionalProperties": false,
