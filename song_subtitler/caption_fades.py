@@ -8,7 +8,7 @@ def fade_frames(cue_frames, blank_frames, profile, fps):
     frame_ms = 1000 / fps
     if cue_frames * frame_ms < 1000 or blank_frames * frame_ms < profile["min_gap_ms"]:
         return 0
-    count = min(int(profile["max_ms"] / frame_ms), blank_frames // 2, cue_frames // 7)
+    count = min(int(profile["max_ms"] / frame_ms), blank_frames // 2, cue_frames // 6)
     return count if count >= 2 else 0
 
 

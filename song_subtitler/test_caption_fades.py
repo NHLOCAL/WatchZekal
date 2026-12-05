@@ -20,6 +20,14 @@ class CaptionFadesTest(unittest.TestCase):
                           ("cue_4", 75, 0, 8), ("blank", 28, 0, 0), ("cue_5", 75, 8, 0),
                           ("outro", 250, 0, 0)])
 
+    def test_default_effect_is_slightly_slower_without_touching_dense_edges(self):
+        from song_style import load_style
+        p = load_style()["caption_fades"]
+        seq = [("cue_26", 95), ("blank", 371), ("cue_27", 51), ("cue_28", 63)]
+        self.assertEqual(list(plan_edges(seq, p, 25)),
+                         [("cue_26", 95, 0, 10), ("blank", 371, 0, 0),
+                          ("cue_27", 51, 8, 0), ("cue_28", 63, 0, 0)])
+
     def test_dense_block_stays_full_contrast(self):
         seq = [("blank", 4), ("cue_1", 52), ("cue_2", 30), ("blank", 6)]
         self.assertEqual(render_edges(Path("does-not-exist"), seq, PROFILE, 25), seq)
@@ -38,9 +46,9 @@ class CaptionFadesTest(unittest.TestCase):
                 with Image.open(work / (name+".png")) as im:
                     brightness.extend([im.getpixel((0,0))[0]]*count)
             self.assertTrue(all(b == 0 for b in brightness[:36]+brightness[85:]))
-            self.assertTrue(any(0 < b < 255 for b in brightness[36:43]))
-            self.assertTrue(all(b == 255 for b in brightness[43:78]))
-            self.assertTrue(any(0 < b < 255 for b in brightness[78:85]))
+            self.assertTrue(any(0 < b < 255 for b in brightness[36:44]))
+            self.assertTrue(all(b == 255 for b in brightness[44:77]))
+            self.assertTrue(any(0 < b < 255 for b in brightness[77:85]))
 
     def test_title_dissolve_is_before_first_cue_and_skips_tiny_intro(self):
         from caption_fades import intro_frames
