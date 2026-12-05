@@ -86,7 +86,7 @@ def check(data):
     he = read_srt(data["hebrew"], lyric_punctuation=True)
     if [(c.num, c.start, c.end) for c in src] != [(c.num, c.start, c.end) for c in he]:
         raise ValueError("Source and Hebrew must have exactly the same ordered cue IDs and times")
-    from caption_typography import CaptionTypography
+    from caption_typography import CaptionTypography, shared_caption
     assets = data.get("assets", ASSETS)
     approved = CaptionTypography(assets, style=data.get("style")) if data["theme"] == "night" else None
     use = [SOURCE, TARGET] if data["theme"] == "classic" else [("Assistant-Bold.ttf", 62, 0), ("Assistant-Regular.ttf", 60, 0)]
@@ -100,11 +100,17 @@ def check(data):
     width_flags = []
     rate_flags = []
     tone_flags = []
+    shared_cues = []
     for left, right in zip(src, he):
+        same = shared_caption(left.text, right.text)
+        if same:
+            shared_cues.append(left.num)
         left_tone, right_tone = cue_tone(left.text), cue_tone(right.text)
         if left_tone != right_tone:
             tone_flags.append({"cue": left.num, "source": left_tone, "hebrew": right_tone})
         for lang, cue, face, style in zip(("source", "hebrew"), (left, right), faces, styles):
+            if same and lang == "source":
+                continue  # The single visible line uses the Hebrew track typography.
             rows = len(cue.text.splitlines())
             if rows != 1:
                 measured = None
@@ -121,7 +127,7 @@ def check(data):
         if not 1.2 <= duration <= 7 or cps > 17:
             rate_flags.append({"cue": left.num, "seconds": round(duration,3), "hebrew_cps": round(cps,1)})
     return {"cues": len(src), "limit_rows_total": 2, "width_px": width,
-            "needs_layout_edit": width_flags, "advisory_pacing": rate_flags,
+            "needs_layout_edit": width_flags, "shared_caption_cues": shared_cues, "advisory_pacing": rate_flags,
             "advisory_punctuation": tone_flags}
 
 def commands(data, args):

@@ -17,6 +17,13 @@ def normalize(text):
     return unicodedata.normalize("NFKC", text).translate(LIGATURES)
 
 
+def shared_caption(source, hebrew):
+    """Match only the same visible single line; never compare by similarity."""
+    if len(source.splitlines()) != 1 or len(hebrew.splitlines()) != 1:
+        return False
+    return bool(source.strip()) and " ".join(normalize(source).split()) == " ".join(normalize(hebrew).split())
+
+
 def direction(text):
     for char in text:
         bidi = unicodedata.bidirectional(char)
@@ -86,14 +93,24 @@ class CaptionTypography:
         _, _, _, (x0, _, x1, _) = self.layout(text, role)
         return x1 - x0
 
-    def draw(self, drawer, text, role):
+    def draw(self, drawer, text, role, *, center_y=None):
         value, bidi, font, (x0, y0, x1, y1) = self.layout(text, role)
         width = x1 - x0
         if width > self.max_width:
             raise ValueError(f"{role} caption is {width}px wide; maximum {self.max_width}px: {text!r}")
         x = (W - width) / 2 - x0
-        y = self.style[role]["center_y"] - (y1 - y0) / 2 - y0
+        center_y = self.style[role]["center_y"] if center_y is None else center_y
+        y = center_y - (y1 - y0) / 2 - y0
         drawer.text((x, y), value, font=font, direction=bidi, fill=self.style[role]["color"])
+
+
+    def draw_pair(self, drawer, source, hebrew):
+        if shared_caption(source, hebrew):
+            center = (self.style["source"]["center_y"] + self.style["hebrew"]["center_y"]) / 2
+            self.draw(drawer, hebrew, "hebrew", center_y=center)
+        else:
+            self.draw(drawer, source, "source")
+            self.draw(drawer, hebrew, "hebrew")
 
 
 def apply_caption_blur(image, style=None):

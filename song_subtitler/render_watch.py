@@ -22,7 +22,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageStat, features
 
 from song_style import load_style
-from caption_typography import CaptionTypography, apply_caption_blur
+from caption_typography import CaptionTypography, apply_caption_blur, shared_caption
 from lyric_style import ACCENTS, MOTIFS, background as theme_background, safest_break, reading_flags
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
@@ -236,8 +236,7 @@ class Renderer:
         frame = (self.intro_bg if intro else self.sub_bg).copy()
         if upper is not None and not intro and self.caption_type:
             draw = ImageDraw.Draw(frame)
-            self.caption_type.draw(draw, upper, "source")
-            self.caption_type.draw(draw, lower, "hebrew")
+            self.caption_type.draw_pair(draw, upper, lower)
             frame.save(self.work / (name+".png"), compress_level=1)
             return
         if upper is not None and not (intro and self.intro_baked):
@@ -261,6 +260,16 @@ class Renderer:
             top, bottom = 50, H-60
             strict = self.strict_two_lines and not intro
             scales = (1,) if strict else (1, .95, .90, .85, .80, .75, .70, .65)
+            if not intro and shared_caption(upper, lower):
+                for scale in scales:
+                    block = self.layout(draw, lower, styles[1], "rtl", scale)
+                    if block and (not strict or len(block[1]) == 1):
+                        height = self.extent(block, gap)
+                        if height <= min(150, bottom-top):
+                            self.paint(draw, block, round((H-height)/2), gap)
+                            frame.save(self.work / (name+".png"), compress_level=1)
+                            return
+                raise ValueError(f"{name}: shared subtitle does not fit the safe zone")
             for scale in scales:
                 a = self.layout(draw, upper, styles[0], "rtl", scale)
                 b = self.layout(draw, lower, styles[1], "rtl", scale)
