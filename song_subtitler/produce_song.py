@@ -34,7 +34,7 @@ def manifest(path):
     raw = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=no_duplicates)
     if not isinstance(raw, dict):
         raise ValueError("Manifest must be a JSON object")
-    allowed = REQUIRED | PATHS | CHOICES.keys() | {"intro_baked", "outro_seconds", "caption_blur", "style"}
+    allowed = REQUIRED | PATHS | CHOICES.keys() | {"intro_baked", "outro_seconds", "caption_blur", "style", "instrumental_motion"}
     missing, extra = REQUIRED - raw.keys(), raw.keys() - allowed
     if missing or extra:
         raise ValueError(f"Missing fields: {sorted(missing)}; unsupported fields: {sorted(extra)}")
@@ -42,6 +42,9 @@ def manifest(path):
         if key in {"intro_baked", "caption_blur"}:
             if not isinstance(raw[key], bool):
                 raise ValueError(f"{key} must be true or false")
+        elif key == "instrumental_motion":
+            from instrumental_motion import parse_intervals
+            parse_intervals(raw[key])
         elif key == "style":
             if not isinstance(raw[key], (str, dict)) or raw[key] == "":
                 raise ValueError("style must be a relative JSON path or an inline object")
@@ -82,10 +85,13 @@ def check(data):
     from PIL import Image, ImageDraw, ImageFont
     from render_watch import W, WIDTH, ASSETS, SOURCE, TARGET, YIDDISH_LIGATURES, direction, read_srt
     from lyric_punctuation import cue_tone
+    from instrumental_motion import check_intervals
+    from render_watch import frame_at
     src = read_srt(data["source"], lyric_punctuation=True)
     he = read_srt(data["hebrew"], lyric_punctuation=True)
     if [(c.num, c.start, c.end) for c in src] != [(c.num, c.start, c.end) for c in he]:
         raise ValueError("Source and Hebrew must have exactly the same ordered cue IDs and times")
+    check_intervals(data.get("instrumental_motion", []), src, frame_at)
     from caption_typography import CaptionTypography, shared_caption
     assets = data.get("assets", ASSETS)
     approved = CaptionTypography(assets, style=data.get("style")) if data["theme"] == "night" else None
@@ -157,6 +163,8 @@ def commands(data, args):
         render += ["--style-json", json.dumps(data["style"], sort_keys=True)]
     if data.get("caption_blur"):
         render += ["--caption-blur"]
+    if data.get("instrumental_motion"):
+        render += ["--instrumental-motion", json.dumps(data["instrumental_motion"])]
     if "outro_seconds" in data:
         render += ["--outro-seconds", str(data["outro_seconds"])]
     return translate, render

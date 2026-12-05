@@ -439,6 +439,10 @@ def run(args):
     elif args.outro_image is not None:
         seconds = DEFAULT_OUTRO_SECONDS if args.outro_seconds is None else args.outro_seconds
         outro_start, frames = outro_timing(src, audio_frame_count, seconds)
+    from instrumental_motion import parse_intervals, check_intervals, prepare_overlay, overlay_graph
+    raw_motion = getattr(args, "instrumental_motion", None)
+    intervals = parse_intervals(json.loads(raw_motion)) if raw_motion else []
+    spans = check_intervals(intervals, src, frame_at, audio_frame_count, outro_start)
     overlap_count = 0
     prev_end = 0
     for cue in src:
@@ -471,14 +475,23 @@ def run(args):
         sample = work/"render.mp4"
         command = ["ffmpeg", "-nostdin", "-v", "error", "-f", "concat", "-safe", "1",
                    "-i", str(stream), "-i", str(args.audio.resolve())]
+        filters = None
+        composite = "composite" if spans else "v"
         if outro_video is not None:
-            video_filters = (
+            filters = (
                 f"[0:v]fps=25,tpad=stop_mode=clone:stop=1,format=yuv420p,trim=end_frame={outro_start},setsar=1,setpts=PTS-STARTPTS[body];"
                 f"[2:v]trim=end_frame={motion_seconds * FPS},format=yuv420p,setsar=1,setpts=PTS-STARTPTS[sponsor];"
-                "[body][sponsor]concat=n=2:v=1:a=0,fps=25[v]"
+                f"[body][sponsor]concat=n=2:v=1:a=0,fps=25[{composite}]"
             )
-            command += ["-i", str(outro_video.resolve()), "-filter_complex_threads", "1",
-                        "-filter_complex", video_filters, "-map", "[v]", "-map", "1:a:0"]
+            command += ["-i", str(outro_video.resolve())]
+        if spans:
+            first = frame_at(src[0].start)
+            overlay = prepare_overlay(work, args.audio.resolve(), spans, first, FPS, frames)
+            command += ["-f", "concat", "-safe", "1", "-i", str(overlay)]
+            filters = (filters or "[0:v]fps=25,format=yuv420p[composite]") + ";" + overlay_graph(
+                3 if outro_video is not None else 2, first, FPS)
+        if filters:
+            command += ["-filter_complex_threads", "1", "-filter_complex", filters, "-map", "[v]", "-map", "1:a:0"]
         else:
             command += ["-map", "0:v:0", "-map", "1:a:0", "-vf", "fps=25,format=yuv420p"]
         command += ["-t", f"{frames/FPS:.2f}", "-c:v", "libx264", "-preset", "veryfast",
@@ -513,6 +526,7 @@ def main():
     parser.add_argument("--outro-video", type=Path, help="Local 25 fps motion sponsor without audio")
     parser.add_argument("--outro-image", type=Path, help="Local prepared credit card; begins after the last subtitle")
     parser.add_argument("--outro-seconds", type=float, help="Minimum seconds to show the credit card (default: 3.5; range: 1–30)")
+    parser.add_argument("--instrumental-motion", help="JSON list of reviewed instrumental windows in seconds")
     parser.add_argument("--intro-image", type=Path, help="Local per-song opener background; only visible before the first cue")
     parser.add_argument("--intro-baked", action="store_true", help="Use prepared title artwork as-is, with fit/crop only; requires --intro-image")
     parser.add_argument("--title-font", type=lambda p:Path(p).resolve(), help="Optional local title font (e.g. a serif TTF; include glyphs required by the title)")
