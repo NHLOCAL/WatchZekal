@@ -1,6 +1,6 @@
 # WatchZekal lyric-video workflow
 
-Keep authorized audio, references, SRTs, per-song artwork, outputs, and keys out of Git. A visual revision never needs a model call. No automatic publishing.
+Keep authorized audio, references, SRTs, per-song artwork, outputs, and keys out of Git. A visual revision never needs another transcription or translation call. No automatic publishing.
 
 ## Setup
 
@@ -28,7 +28,15 @@ Use [song_style.json](song_style.json) for defaults and [its schema](song_style.
 3. **Pair and review.** Match IDs and timestamps; one row per language, one centered Hebrew-styled row only when both display texts are identical. Keep both SRTs. If a cue is too wide, shorten faithfully or split at sung phrase boundaries. Review changed/split cues with their neighbors for semantic alignment; correct anchors alone are not enough. Review `unreviewed_phrase_pairs`, listen to estimated timings, and use `split_pair.py --require-phrase-pairs` for final splits.
 4. **Check both tracks.** Run `python song_subtitler/produce_song.py song.json check` for layout, pacing, shared cues and punctuation flags. End plain cues without a comma or period, including before a closing quote. Keep meaningful internal marks and real questions/exclamations; align emphasis across languages without copying syntax. No ellipses for ordinary cue breaks. See [Netflix’s Hebrew lyric guidance](https://partnerhelp.netflixstudios.com/hc/en-us/articles/220636427-Hebrew-Timed-Text-Style-Guide).
 
-## Art continuity gate
+## Artwork
+
+If approved art is missing, generate it with the image tool rather than asking the user to supply it or using a placeholder SVG. Generate a clean, text-free 16:9 opener and its matching caption plate. Add titles and branding in code.
+
+Aim for an illustrated record sleeve or book cover, not a film still: one simple, identifiable motif from a specific line, image or moment in the song. Prefer objects, places or gestures shown through their traces rather than people. Choose the medium per song: quiet gouache and pencil, grainy ink or risograph, textured paper relief, or a spare typographic poster with a small illustration. Keep it tactile and restrained, not glossy, photoreal, crowded or generically gloomy. Let light, a printed shape or texture carry across the frame into the title area; avoid two visibly disconnected halves. Keep the song title large enough to lead at phone size. The approved examples use an open prayer book by a window for Tatty, and a blue doorway with a small scarf for Bald Bald. Treat them as examples of song-specific storytelling, not templates to copy.
+
+For a new visual direction, try a few distinct small samples before producing a batch. Let the songs vary; the typography and lockup make them a series.
+
+### Art continuity gate
 
 - **Use the right reference.** Recover and edit the original caption plate for a correction; use the approved clean opener as primary reference for a new companion. Compare two approved opener/caption pairs. If using a multi-image board, remove gutters before fitting the individual plate to 16:9.
 - **Preserve the scene.** Match the subject, relative size, placement, palette, and drawing style. Compare the actual final crops side by side; a small zoom-out may help, but no blanket zoom or dark filter. Background shapes may bleed; keep key details inside the frame unless intentional. Change only the requested detail when correcting an approved plate, and verify it in the resulting image.
