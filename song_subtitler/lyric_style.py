@@ -12,6 +12,8 @@ MOTIFS=("none","horizon","rings","ridge")
 def background(theme, accent, size=(1280,720), intro=False, motif="none"):
     """Keep contrast in the text zone stable; colors are strongest at the edges."""
     w,h=size
+    if theme == "night":
+        return Image.new("RGB", size, "#201D1C")
     if theme == "paper":
         paper=(250,241,222)
         rgb=ACCENTS[accent]

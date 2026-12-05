@@ -145,13 +145,14 @@ def wrap(text, font, draw, stroke, default):
 
 
 class Renderer:
-    def __init__(self, assets, work, theme="classic", accent="teal", motif="none", intro_image=None, title_font=None, intro_baked=False, strict_two_lines=False):
+    def __init__(self, assets, work, theme="classic", accent="teal", motif="none", intro_image=None, title_font=None, intro_baked=False, strict_two_lines=False, caption_image=None):
         self.assets = assets
         self.work = work
         self.cache = {}
         self.theme, self.accent, self.motif = theme, accent, motif
-        self.sub_bg = self.background("subtitle.jpg")
         self.intro_image = intro_image
+        self.caption_image = caption_image
+        self.sub_bg = self.background("subtitle.jpg")
         self.title_font = title_font
         self.intro_baked = intro_baked
         self.strict_two_lines = strict_two_lines
@@ -162,6 +163,9 @@ class Renderer:
         return candidate if candidate.is_file() else self.assets / name
 
     def background(self, name):
+        if name == "subtitle.jpg" and self.caption_image is not None:
+            with Image.open(self.caption_image) as art:
+                return ImageOps.fit(ImageOps.exif_transpose(art).convert("RGB"), (W, H), Image.Resampling.LANCZOS)
         if name == "intro.jpg" and self.intro_image is not None:
             with Image.open(self.intro_image) as image:
                 photo = ImageOps.fit(ImageOps.exif_transpose(image).convert("RGB"), (W, H), Image.Resampling.LANCZOS)
@@ -230,8 +234,8 @@ class Renderer:
                         Style("Assistant-Regular.ttf",58,"#CFE2E5","#090F19",0)) if intro else (
                         Style("Assistant-Bold.ttf",62,"#F7F9F9","#090F19",0),
                         Style("Assistant-Regular.ttf",60,"#D8E9EB","#090F19",0))
-            if self.theme == "paper":
-                palette = ("#472B2A", "#2B4541")
+            if self.theme in {"paper", "night"}:
+                palette = ("#472B2A", "#2B4541") if self.theme == "paper" else ("#FFF0D8", "#C9E9E3")
                 styles = tuple(replace(style, fill=color, outline=color, stroke=0)
                                for style, color in zip(styles, palette))
             if intro and self.title_font is not None:
@@ -279,13 +283,30 @@ def frame_at(time_ms):
     return (time_ms + FRAME_MS - 1) // FRAME_MS
 
 
-def timeline(cues, frame_count):
+DEFAULT_OUTRO_SECONDS = 3.5
+
+
+def outro_timing(cues, audio_frame_count, seconds):
+    """Return card start and total frames without moving any original cue."""
+    if not math.isfinite(seconds) or not 1 <= seconds <= 30:
+        raise ValueError("outro duration must be between 1 and 30 seconds")
+    minimum = math.ceil(seconds * FPS)
+    last_caption = frame_at(max(cue.end for cue in cues))
+    start = max(last_caption, audio_frame_count - minimum)
+    return start, max(audio_frame_count, start + minimum)
+
+
+def timeline(cues, frame_count, outro_start=None):
     starts = [frame_at(c.start) for c in cues]
     ends = [frame_at(c.end) for c in cues]
     cuts = sorted({0, frame_count} | {t for t in starts+ends if 0 < t < frame_count})
+    if outro_start is not None and 0 < outro_start < frame_count:
+        cuts = sorted(set(cuts) | {outro_start})
     result = []
     for start, end in zip(cuts, cuts[1:]):
-        if start < starts[0]:
+        if outro_start is not None and start >= outro_start:
+            key = "outro"
+        elif start < starts[0]:
             key = "intro"
         else:
             last = bisect.bisect_right(starts, start)
@@ -316,7 +337,9 @@ def run(args):
     if args.intro_baked and (args.intro_image is None or args.title_font is not None):
         raise ValueError("--intro-baked requires --intro-image and cannot be combined with --title-font")
     inputs = [p.resolve() for p in (args.audio, args.source, args.target)]
-    inputs += [p.resolve() for p in (args.intro_image, args.title_font) if p is not None]
+    if args.outro_seconds is not None and args.outro_image is None:
+        raise ValueError("--outro-seconds requires --outro-image")
+    inputs += [p.resolve() for p in (args.intro_image, args.title_font, args.outro_image, args.caption_image) if p is not None]
     output = args.output.resolve()
     if output in inputs:
         raise ValueError("output must not overwrite an input")
@@ -325,12 +348,16 @@ def run(args):
     src, dst = read_srt(args.source), read_srt(args.target)
     if [(c.num, c.start, c.end) for c in src] != [(c.num, c.start, c.end) for c in dst]:
         raise ValueError("SRT cue IDs and start/end timestamps must match exactly")
-    frames = audio_frames(args.audio)
+    audio_frame_count = frames = audio_frames(args.audio)
     for cue in src:
         if frame_at(cue.start) >= min(frames, frame_at(cue.end)):
             raise ValueError(f"cue {cue.num} starts after the audio or is not visible at 25 fps")
         if cue.end > frames*FRAME_MS+250:
             raise ValueError(f"cue {cue.num} ends more than 250 ms beyond the audio")
+    outro_start = None
+    if args.outro_image is not None:
+        seconds = DEFAULT_OUTRO_SECONDS if args.outro_seconds is None else args.outro_seconds
+        outro_start, frames = outro_timing(src, audio_frame_count, seconds)
     overlap_count = 0
     prev_end = 0
     for cue in src:
@@ -340,13 +367,17 @@ def run(args):
         print(f"{overlap_count} overlapping cues; latest start wins, earlier cue resumes if still active.", file=sys.stderr)
     with tempfile.TemporaryDirectory(prefix=".watch-render-", dir=output.parent) as temp:
         work = Path(temp)
-        r = Renderer(args.assets, work, args.theme, args.accent, args.motif, args.intro_image, args.title_font, args.intro_baked, args.strict_two_lines)
-        seq = timeline(src, frames)
+        r = Renderer(args.assets, work, args.theme, args.accent, args.motif, args.intro_image, args.title_font, args.intro_baked, args.strict_two_lines, args.caption_image)
+        seq = timeline(src, frames, outro_start)
         required = {key for key, _ in seq}
         if "intro" in required:
             r.frame("intro", args.title, args.artist, intro=True)
         if "blank" in required:
             r.frame("blank")
+        if "outro" in required:
+            with Image.open(args.outro_image) as art:
+                card = ImageOps.fit(ImageOps.exif_transpose(art).convert("RGB"), (W, H), Image.Resampling.LANCZOS)
+                card.save(work / "outro.png", compress_level=1)
         for a,b in zip(src, dst):
             key = f"cue_{a.num}"
             if key in required:
@@ -363,7 +394,10 @@ def run(args):
                    "-i", str(stream), "-i", str(args.audio.resolve()), "-map", "0:v:0", "-map", "1:a:0",
                    "-vf", "fps=25,format=yuv420p", "-t", f"{frames/FPS:.2f}", "-c:v", "libx264",
                    "-preset", "veryfast", "-tune", "stillimage", "-crf", "18", "-threads:v", "4",
-                   "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(sample)]
+                   "-c:a", "aac", "-b:a", "192k"]
+        if frames > audio_frame_count:
+            command += ["-af", "apad"]
+        command += ["-movflags", "+faststart", str(sample)]
         subprocess.run(command, check=True)
         os.chmod(sample, 0o600)
         # Atomic publish to the requested local path; cannot overwrite a concurrently created file.
@@ -379,10 +413,13 @@ def main():
         parser.add_argument("--"+key, required=True)
     parser.add_argument("--assets", type=Path, default=ASSETS,
                         help="WatchZekal assets directory (defaults to the repository assets)")
-    parser.add_argument("--theme", choices=("classic","halo","folio","paper"), default="classic")
+    parser.add_argument("--theme", choices=("classic","halo","folio","paper","night"), default="classic")
     parser.add_argument("--accent", choices=tuple(ACCENTS), default="teal")
     parser.add_argument("--motif", choices=MOTIFS, default="none")
     parser.add_argument("--strict-two-lines", action="store_true", help="Require one visible subtitle row per language at nominal size")
+    parser.add_argument("--caption-image", type=Path, help="Local prepared, contrast-controlled background for the lyric frames only")
+    parser.add_argument("--outro-image", type=Path, help="Local prepared credit card; begins after the last subtitle")
+    parser.add_argument("--outro-seconds", type=float, help="Minimum seconds to show the credit card (default: 3.5; range: 1–30)")
     parser.add_argument("--intro-image", type=Path, help="Local per-song opener background; only visible before the first cue")
     parser.add_argument("--intro-baked", action="store_true", help="Use prepared title artwork as-is, with fit/crop only; requires --intro-image")
     parser.add_argument("--title-font", type=lambda p:Path(p).resolve(), help="Optional local title font (e.g. a serif TTF; include glyphs required by the title)")

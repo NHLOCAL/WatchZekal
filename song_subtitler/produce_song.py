@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import math
 from pathlib import Path
 import subprocess
 import sys
@@ -10,9 +11,9 @@ import unicodedata
 
 HERE = Path(__file__).resolve().parent
 REQUIRED = {"title", "artist", "audio", "source", "hebrew", "video"}
-PATHS = {"audio", "source", "hebrew", "video", "intro_image", "title_font", "assets", "context"}
+PATHS = {"audio", "source", "hebrew", "video", "intro_image", "outro_image", "caption_image", "title_font", "assets", "context"}
 CHOICES = {
-    "theme": {"classic", "halo", "folio", "paper"},
+    "theme": {"classic", "halo", "folio", "paper", "night"},
     "accent": {"teal", "amber", "violet", "blue", "rose", "olive"},
     "motif": {"none", "horizon", "rings", "ridge"},
 }
@@ -30,7 +31,7 @@ def manifest(path):
     raw = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=no_duplicates)
     if not isinstance(raw, dict):
         raise ValueError("Manifest must be a JSON object")
-    allowed = REQUIRED | PATHS | CHOICES.keys() | {"intro_baked"}
+    allowed = REQUIRED | PATHS | CHOICES.keys() | {"intro_baked", "outro_seconds"}
     missing, extra = REQUIRED - raw.keys(), raw.keys() - allowed
     if missing or extra:
         raise ValueError(f"Missing fields: {sorted(missing)}; unsupported fields: {sorted(extra)}")
@@ -38,12 +39,18 @@ def manifest(path):
         if key == "intro_baked":
             if not isinstance(raw[key], bool):
                 raise ValueError("intro_baked must be true or false")
+        elif key == "outro_seconds":
+            seconds = raw[key]
+            if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not 1 <= seconds <= 30 or not math.isfinite(seconds):
+                raise ValueError("outro_seconds must be a number between 1 and 30")
         elif not isinstance(raw[key], str) or not raw[key].strip() or "\x00" in raw[key]:
             raise ValueError(f"{key} must be a non-empty string")
         elif key in CHOICES and raw[key] not in CHOICES[key]:
             raise ValueError(f"Unsupported {key}: {raw[key]}")
     if "intro_baked" in raw and not raw.get("intro_image"):
         raise ValueError("intro_baked requires intro_image")
+    if "outro_seconds" in raw and not raw.get("outro_image"):
+        raise ValueError("outro_seconds requires outro_image")
     data = DEFAULTS | raw
     for key in PATHS & data.keys():
         data[key] = (path.absolute().parent / data[key]).resolve()
@@ -99,11 +106,13 @@ def commands(data, args):
               str(data["video"]), "--title", data["title"], "--artist", data["artist"],
               "--theme", data["theme"], "--accent", data["accent"], "--motif", data["motif"],
               "--strict-two-lines"]
-    for field in ("assets", "intro_image", "title_font"):
+    for field in ("assets", "intro_image", "title_font", "outro_image", "caption_image"):
         if data.get(field):
             render.extend(["--" + field.replace("_", "-"), str(data[field])])
     if data.get("intro_image") and data["intro_baked"]:
         render += ["--intro-baked"]
+    if "outro_seconds" in data:
+        render += ["--outro-seconds", str(data["outro_seconds"])]
     return translate, render
 
 def main(argv=None):
