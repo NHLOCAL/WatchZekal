@@ -12,11 +12,11 @@ HERE = Path(__file__).resolve().parent
 REQUIRED = {"title", "artist", "audio", "source", "hebrew", "video"}
 PATHS = {"audio", "source", "hebrew", "video", "intro_image", "title_font", "assets", "context"}
 CHOICES = {
-    "theme": {"classic", "halo", "folio"},
+    "theme": {"classic", "halo", "folio", "paper"},
     "accent": {"teal", "amber", "violet", "blue", "rose", "olive"},
     "motif": {"none", "horizon", "rings", "ridge"},
 }
-DEFAULTS = {"theme": "folio", "accent": "amber", "motif": "none", "intro_baked": True}
+DEFAULTS = {"theme": "paper", "accent": "amber", "motif": "none", "intro_baked": True}
 MODEL = "gemini-4-argon"
 
 def manifest(path):

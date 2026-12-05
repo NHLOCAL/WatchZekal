@@ -11,7 +11,19 @@ MOTIFS=("none","horizon","rings","ridge")
 
 def background(theme, accent, size=(1280,720), intro=False, motif="none"):
     """Keep contrast in the text zone stable; colors are strongest at the edges."""
-    w,h=size; base=(9,15,25); rgb=ACCENTS[accent]; a=Image.new("RGB",(320,180),base)
+    w,h=size
+    if theme == "paper":
+        paper=(250,241,222)
+        rgb=ACCENTS[accent]
+        canvas=Image.new("RGB",size,paper)
+        g=ImageDraw.Draw(canvas)
+        tint=lambda weight: tuple(round(p*(1-weight)+c*weight) for p,c in zip(paper,rgb))
+        # A low accent sweep, well below either caption row.
+        g.ellipse((-w//5,h*91//100,w*6//5,h*124//100),fill=tint(.12))
+        if not intro:
+            g.line((w//2-26,h//2,w//2+26,h//2),fill=tint(.72),width=2)
+        return canvas
+    base=(9,15,25); rgb=ACCENTS[accent]; a=Image.new("RGB",(320,180),base)
     px=a.load()
     for y in range(180):
         for x in range(320):

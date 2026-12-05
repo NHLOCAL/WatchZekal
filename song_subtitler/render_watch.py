@@ -230,6 +230,10 @@ class Renderer:
                         Style("Assistant-Regular.ttf",58,"#CFE2E5","#090F19",0)) if intro else (
                         Style("Assistant-Bold.ttf",62,"#F7F9F9","#090F19",0),
                         Style("Assistant-Regular.ttf",60,"#D8E9EB","#090F19",0))
+            if self.theme == "paper":
+                palette = ("#472B2A", "#2B4541")
+                styles = tuple(replace(style, fill=color, outline=color, stroke=0)
+                               for style, color in zip(styles, palette))
             if intro and self.title_font is not None:
                 styles = (replace(styles[0], font=str(self.title_font)), styles[1])
             if intro and self.intro_image is not None:
@@ -375,7 +379,7 @@ def main():
         parser.add_argument("--"+key, required=True)
     parser.add_argument("--assets", type=Path, default=ASSETS,
                         help="WatchZekal assets directory (defaults to the repository assets)")
-    parser.add_argument("--theme", choices=("classic","halo","folio"), default="classic")
+    parser.add_argument("--theme", choices=("classic","halo","folio","paper"), default="classic")
     parser.add_argument("--accent", choices=tuple(ACCENTS), default="teal")
     parser.add_argument("--motif", choices=MOTIFS, default="none")
     parser.add_argument("--strict-two-lines", action="store_true", help="Require one visible subtitle row per language at nominal size")

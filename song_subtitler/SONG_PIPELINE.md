@@ -13,7 +13,7 @@ For every licensed or otherwise authorized recording, put the audio, reviewed so
   "context": "stanza-notes.md",
   "intro_image": "intro.jpg",
   "intro_baked": true,
-  "theme": "folio",
+  "theme": "paper",
   "accent": "amber"
 }
 ```
