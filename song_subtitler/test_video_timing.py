@@ -31,9 +31,9 @@ class VideoTimingTests(unittest.TestCase):
         }
         def timing(last):
             return outro_timing([Cue(1, 1000, last, "test")], 250, sponsor["seconds"], **args)
-        self.assertEqual(timing(9_000), (280, 780))  # Inclusive 1-second threshold.
-        self.assertEqual(timing(8_999), (225, 725))  # No need to add a silent hold.
-        self.assertEqual(timing(10_000), (280, 780))
-        self.assertEqual(timing(10_160), (284, 784))  # Respect a slightly late cue.
+        self.assertEqual(timing(7_500), (288, 788))  # Inclusive 2.5-second threshold.
+        self.assertEqual(timing(7_499), (188, 688))  # No need to add a silent hold.
+        self.assertEqual(timing(10_000), (288, 788))
+        self.assertEqual(timing(10_160), (292, 792))  # Respect a slightly late cue.
         self.assertEqual(outro_timing([Cue(1, 1000, 10_000, "test")], 250, 20,
                                       **(args | {"post_song_pause_ms": 0})), (250, 750))
