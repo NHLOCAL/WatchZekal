@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: file:; font-src data: file:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alef Bot credit v10</title>
+<style>
+@font-face {font-family:Assistant;src:url(../fonts/Assistant-Regular.ttf);font-weight:400;}
+@font-face {font-family:Assistant;src:url(../fonts/Assistant-Bold.ttf);font-weight:700;}
+* {box-sizing:border-box}
+html,body {width:100%;height:100%;margin:0;overflow:hidden;background:#32191a;}
+main {width:100%;height:100%;position:relative;overflow:hidden;}
+.backdrop {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform-origin:56% 61%;}
+.content {position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;width:100%;height:100%;padding:0 115px 30px;gap:14px;color:#faecdc;font-family:Assistant,sans-serif;will-change:transform;text-shadow:0 2px 14px #1e0e1150;}
+.credit {font-size:47px;font-weight:400;line-height:1.04;color:#f1d8ce;}
+.lockup {display:flex;justify-content:center;align-items:center;gap:25px;direction:rtl;}
+.name {font-size:112px;font-weight:700;line-height:1.02;white-space:nowrap;letter-spacing:-.02em;color:#fff4e3;}
+.mark {width:121px;height:121px;display:grid;place-items:center;transform-origin:50% 50%;will-change:transform;}
+.mark svg {position:absolute;width:100%;height:100%;filter:drop-shadow(0 4px 9px #1b0c1150);}
+.mark img {position:relative;width:111px;height:111px;object-fit:contain;filter:drop-shadow(0 1px 3px #a5deee30);}
+.motto {font-size:39px;height:45.15px;line-height:45.15px;font-weight:700;color:#d9ebe4;transform:translateY(12px);}
+
+  main {background:#eeeadd;}
+  .sponsor-art {
+    position:absolute; inset:0; transform-origin:54% 60%; overflow:hidden;
+    background:linear-gradient(145deg,#f8f6ec 7%,#edf0e3 60%,#d1e4db 100%);
+  }
+  .sponsor-art::before,.sponsor-art::after {
+    content:""; position:absolute; display:block; pointer-events:none; border-radius:50%;
+  }
+  .sponsor-art::before {
+    width:173%;height:64%;left:-46%;top:80%;
+    background:linear-gradient(16deg,#c7ded5 10%,#a7cfc3 100%);transform:rotate(-8deg);
+  }
+  .sponsor-art::after {
+    width:136%;height:48%;right:-54%;top:87%;
+    background:#e2cda5;opacity:.62;transform:rotate(-12deg);
+  }
+  .content {text-shadow:none;}
+  .credit {color:#315757;}
+  .name {color:#103d47;}
+  .motto {color:#255c5c;}
+  .mark img {filter:none;}
+  
+ .wavelayer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+ .wavelayer .near{fill:#CF765E;opacity:.19}
+ .wavelayer .far{fill:#30141b;opacity:.31}
+ .sponsor .wavelayer .near{fill:#a1c8b9;opacity:.66}
+ .sponsor .wavelayer .far{fill:#d7bc91;opacity:.67}
+ .sponsor-art::before,.sponsor-art::after{display:none;}
+ </style>
+<main class="sponsor" data-composition-id="alef-credit" data-start="0" data-duration="10" data-width="1280" data-height="720">
+  <div class="backdrop sponsor-art" aria-hidden="true"></div>
+  <svg class="wavelayer" viewBox="0 0 1280 720" aria-hidden="true"><path class="near" id="near-wave"/><path class="far" id="far-wave"/></svg>
+  <div class="content">
+    <div class="credit">תומלל ותורגם באמצעות</div>
+    <div class="lockup">
+      <div class="mark"><img src="alefbot-logo.png" alt=""></div>
+      <div class="name">אלף בוט</div>
+    </div>
+    <div class="motto">חפשו אותנו בגוגל</div>
+  </div>
+</main>
+<script>
+const near=document.getElementById("near-wave");
+const far=document.getElementById("far-wave");
+const cream=document.querySelector("main").classList.contains("sponsor");
+window.renderAt=(s)=>{
+  const t=Math.max(0,Math.min(10,s));
+  const phase=t*.64;
+  const wav=(amt,off)=>amt*Math.sin(phase+off);
+  const a=cream?505:603, b=cream?576:658;
+  near.setAttribute("d","M-60 "+(a+48)+" C 120 "+(a-26+wav(13,.3))+", 430 "+(a-30+wav(19,1.3))+", 690 "+(a+49+wav(12,2.1))+" S 1110 "+(a+81+wav(16,3.8))+", 1340 "+(a-5+wav(14,4.6))+" L1340 740 L-60 740 Z");
+  far.setAttribute("d","M-60 "+(b+55)+" C 170 "+(b-38+wav(14,1.2))+", 360 "+(b-9+wav(17,2.2))+", 590 "+(b+25+wav(11,3.1))+" S 1120 "+(b-23+wav(16,4.2))+", 1340 "+(b-40+wav(13,5.6))+" L1340 740 L-60 740 Z");
+};
+window.renderAt(0);
+</script>
+</html>

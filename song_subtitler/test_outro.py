@@ -63,7 +63,7 @@ class OutroTest(unittest.TestCase):
 
     def test_manifest_options_and_validation(self):
         from unittest.mock import patch
-        with TemporaryDirectory() as d, patch("produce_song.DEFAULT_OUTRO", Path(d) / "default.png"):
+        with TemporaryDirectory() as d, patch("produce_song.DEFAULT_SPONSOR_HTML", Path(d) / "default.html"):
             src = Path(d) / "manifest.json"
             base = dict(title="Synthetic", artist="Artist", audio="a.wav", source="s.srt",
                         hebrew="h.srt", video="out.mp4", theme="night")
@@ -81,11 +81,11 @@ class OutroTest(unittest.TestCase):
             src.write_text(json.dumps(base), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "requires an outro asset"):
                 manifest(src)
-            default = Path(d) / "default.png"
+            default = Path(d) / "default.html"
             del base["outro_seconds"]
             src.write_text(json.dumps(base), encoding="utf-8")
             default.touch()
-            self.assertEqual(manifest(src)["outro_video"], default)
+            self.assertTrue(manifest(src)["outro_html"])
 
 
 if __name__ == "__main__":

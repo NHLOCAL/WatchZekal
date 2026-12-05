@@ -10,6 +10,7 @@ import sys
 import unicodedata
 
 from song_style import load_style
+from sponsor import HTML as DEFAULT_SPONSOR_HTML
 
 HERE = Path(__file__).resolve().parent
 REQUIRED = {"title", "artist", "audio", "source", "hebrew", "video"}
@@ -21,7 +22,6 @@ CHOICES = {
 }
 DEFAULTS = {"theme": "night", "accent": "amber", "motif": "none", "intro_baked": True}
 MODEL = "gemini-4-argon"
-DEFAULT_OUTRO = HERE.parent / "assets" / "brand" / "alefbot-sponsor-v10.mp4"
 
 def manifest(path):
     def no_duplicates(pairs):
@@ -67,13 +67,12 @@ def manifest(path):
         raise ValueError("caption_blur requires caption_image")
     if data.get("outro_image") and data.get("outro_video"):
         raise ValueError("Choose only one outro asset")
-    if not data.get("outro_image") and not data.get("outro_video") and DEFAULT_OUTRO.is_file():
-        if motion_seconds != load_style()["sponsor"]["seconds"]:
-            raise ValueError("Overriding sponsor duration requires an explicit matching outro_video")
-        data["outro_video"] = DEFAULT_OUTRO
-    if data.get("outro_video") and data.get("outro_seconds") not in (None, motion_seconds):
+    if not data.get("outro_image") and not data.get("outro_video") and DEFAULT_SPONSOR_HTML.is_file():
+        data["outro_html"] = True
+    motion = data.get("outro_video") or data.get("outro_html")
+    if motion and data.get("outro_seconds") not in (None, motion_seconds):
         raise ValueError("outro_seconds conflicts with the motion sponsor duration in style")
-    if "outro_seconds" in raw and not (data.get("outro_video") or data.get("outro_image")):
+    if "outro_seconds" in raw and not (motion or data.get("outro_image")):
         raise ValueError("outro_seconds requires an outro asset")
     if len({data[key] for key in ("audio", "source", "hebrew", "video")}) != 4:
         raise ValueError("Audio, source, Hebrew and video paths must be distinct")
@@ -140,6 +139,8 @@ def commands(data, args):
             render.extend(["--" + field.replace("_", "-"), str(data[field])])
     if data.get("intro_image") and data["intro_baked"]:
         render += ["--intro-baked"]
+    if data.get("outro_html"):
+        render += ["--outro-html"]
     if data.get("style") != load_style():
         render += ["--style-json", json.dumps(data["style"], sort_keys=True)]
     if data.get("caption_blur"):
@@ -165,7 +166,8 @@ def main(argv=None):
         if args.step == "plan":
             print(json.dumps({"translation_preview": translate, "render": render,
                               "limits": {"rows_total": 2, "live_requires": "translate --live",
-                                         "external_audio": False}}, ensure_ascii=False, indent=2))
+                                         "external_audio": False},
+                              "sponsor_source": str(DEFAULT_SPONSOR_HTML) if data.get("outro_html") else None}, ensure_ascii=False, indent=2))
             return 0
         if args.step == "translate":
             return subprocess.run(translate, check=False).returncode
@@ -176,8 +178,8 @@ def main(argv=None):
             return 2
         if args.step == "check":
             return 0
-        if data["theme"] == "night" and not (data.get("outro_video") or data.get("outro_image")):
-            raise ValueError("Approved sponsor not found; supply outro_video or restore the packaged motion clip.")
+        if data["theme"] == "night" and not any(data.get(k) for k in ("outro_video", "outro_image", "outro_html")):
+            raise ValueError("Approved sponsor source not found; restore the HTML or supply an explicit outro_video.")
         return subprocess.run(render, check=False).returncode
     except (OSError, ValueError, subprocess.SubprocessError) as err:
         print(f"produce_song: {err}", file=sys.stderr)

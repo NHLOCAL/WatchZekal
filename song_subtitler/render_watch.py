@@ -390,14 +390,16 @@ def run(args):
     style = load_style(json.loads(args.style_json) if getattr(args, "style_json", None) else None)
     motion_seconds = style["sponsor"]["seconds"]
     outro_video = getattr(args, "outro_video", None)
+    outro_html = getattr(args, "outro_html", False)
     caption_blur = getattr(args, "caption_blur", False)
     if caption_blur and args.caption_image is None:
         raise ValueError("--caption-blur requires --caption-image")
-    if args.outro_seconds is not None and args.outro_image is None and outro_video is None:
+    motion = outro_html or outro_video is not None
+    if args.outro_seconds is not None and args.outro_image is None and not motion:
         raise ValueError("--outro-seconds requires an outro asset")
-    if args.outro_image is not None and outro_video is not None:
+    if sum((args.outro_image is not None, outro_video is not None, bool(outro_html))) > 1:
         raise ValueError("Choose only one outro asset")
-    if outro_video is not None and args.outro_seconds not in (None, motion_seconds):
+    if motion and args.outro_seconds not in (None, motion_seconds):
         raise ValueError("--outro-seconds conflicts with the motion sponsor duration in the profile")
     inputs += [p.resolve() for p in (args.intro_image, args.title_font, args.outro_image, outro_video, args.caption_image) if p is not None]
     output = args.output.resolve()
@@ -415,8 +417,12 @@ def run(args):
         if cue.end > frames*FRAME_MS+250:
             raise ValueError(f"cue {cue.num} ends more than 250 ms beyond the audio")
     outro_start = None
+    if outro_html:
+        from sponsor import sponsor_video
+        outro_video = sponsor_video(motion_seconds)
     if outro_video is not None:
-        validate_outro_video(outro_video, motion_seconds)
+        if not outro_html:
+            validate_outro_video(outro_video, motion_seconds)
         outro_start, frames = outro_timing(src, audio_frame_count, motion_seconds)
     elif args.outro_image is not None:
         seconds = DEFAULT_OUTRO_SECONDS if args.outro_seconds is None else args.outro_seconds
@@ -491,6 +497,7 @@ def main():
     parser.add_argument("--caption-image", type=Path, help="Local prepared, contrast-controlled background for the lyric frames only")
     parser.add_argument("--style-json", help=argparse.SUPPRESS)
     parser.add_argument("--caption-blur", action="store_true", help="Apply a local contrast panel to unprepared --caption-image")
+    parser.add_argument("--outro-html", action="store_true", help="Render the approved local HTML sponsor when absent from cache")
     parser.add_argument("--outro-video", type=Path, help="Local 25 fps motion sponsor without audio")
     parser.add_argument("--outro-image", type=Path, help="Local prepared credit card; begins after the last subtitle")
     parser.add_argument("--outro-seconds", type=float, help="Minimum seconds to show the credit card (default: 3.5; range: 1–30)")
