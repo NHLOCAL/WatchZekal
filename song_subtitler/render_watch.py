@@ -454,10 +454,11 @@ def run(args):
         work = Path(temp)
         r = Renderer(args.assets, work, args.theme, args.accent, args.motif, args.intro_image, args.title_font, args.intro_baked, args.strict_two_lines, args.caption_image, caption_blur, style)
         seq = timeline(src, outro_start if outro_video else frames, None if outro_video else outro_start)
+        from caption_fades import intro_frames, render_edges
         required = {key for key, _ in seq}
         if "intro" in required:
             r.frame("intro", args.title, args.artist, intro=True)
-        if "blank" in required:
+        if "blank" in required or intro_frames(seq, style["caption_fades"], FPS):
             r.frame("blank")
         if "outro" in required:
             seq = seq[:-1] + prepare_outro(work, args.outro_image, seq[-1][1])
@@ -465,7 +466,6 @@ def run(args):
             key = f"cue_{a.num}"
             if key in required:
                 r.frame(key, a.text, b.text, duration=(a.end-a.start)/1000)
-        from caption_fades import render_edges
         seq = render_edges(work, seq, style["caption_fades"], FPS)
         # Sparse PNG timestamps: only cue changes and eased edges need new images.
         lines = ["ffconcat version 1.0"]

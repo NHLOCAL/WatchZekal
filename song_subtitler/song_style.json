@@ -7,6 +7,6 @@
     "corner_radius": 24, "blur_radius": 27, "edge_feather": 5,
     "tint": "#131823", "tint_opacity": 0.33
   },
-  "caption_fades": {"max_ms": 320, "min_gap_ms": 360},
+  "caption_fades": {"max_ms": 320, "min_gap_ms": 360, "intro_ms": 720},
   "sponsor": {"seconds": 10}
 }

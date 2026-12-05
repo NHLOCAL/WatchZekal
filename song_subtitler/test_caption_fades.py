@@ -41,3 +41,23 @@ class CaptionFadesTest(unittest.TestCase):
             self.assertTrue(any(0 < b < 255 for b in brightness[36:43]))
             self.assertTrue(all(b == 255 for b in brightness[43:78]))
             self.assertTrue(any(0 < b < 255 for b in brightness[78:85]))
+
+    def test_title_dissolve_is_before_first_cue_and_skips_tiny_intro(self):
+        from caption_fades import intro_frames
+        profile = PROFILE | {"intro_ms": 720}
+        seq = [("intro", 60), ("cue_1", 60), ("cue_2", 31)]
+        self.assertEqual(intro_frames(seq, profile, 25), 18)
+        self.assertEqual(intro_frames([("intro", 5), ("cue_1", 60)], profile, 25), 0)
+        self.assertEqual(intro_frames([("intro", 32), ("cue_1", 60)], profile, 25), 14)
+        with TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            for name, value in (("blank", 0), ("intro", 100), ("cue_1", 240), ("cue_2", 255)):
+                Image.new("RGB", (4,4), (value,)*3).save(work / (name+".png"))
+            out = render_edges(work, seq, profile, 25)
+            self.assertEqual(sum(f for _,f in out), 151)
+            self.assertEqual(out[0], ("intro", 42))
+            self.assertEqual(out[18][0], "intro_dissolve_17")
+            with Image.open(work / "intro_dissolve_17.png") as image:
+                self.assertEqual(image.getpixel((0,0))[0], 0)
+            self.assertEqual(out[19][0], "cue_1_fade_in_00")
+            self.assertEqual(out[-1], ("cue_2", 31))
