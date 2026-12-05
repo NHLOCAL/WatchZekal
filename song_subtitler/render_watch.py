@@ -19,7 +19,7 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps, features
+from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageStat, features
 
 from lyric_style import ACCENTS, MOTIFS, background as theme_background, safest_break, reading_flags
 
@@ -284,6 +284,28 @@ def frame_at(time_ms):
 
 
 DEFAULT_OUTRO_SECONDS = 3.5
+OUTRO_SETTLE_FRAMES = 15
+
+
+def prepare_outro(work, image_path, frame_count):
+    """Prepare a few eased fade frames, then hold the unmodified credit card."""
+    with Image.open(image_path) as art:
+        card = ImageOps.fit(ImageOps.exif_transpose(art).convert("RGB"), (W, H), Image.Resampling.LANCZOS)
+    card.save(work / "outro.png", compress_level=1)
+    # Derive the opening background from the prepared artwork, not the song theme.
+    corners = ((0, 0), (W - 24, 0), (0, H - 24), (W - 24, H - 24))
+    samples = [ImageStat.Stat(card.crop((x, y, x + 24, y + 24))).median for x, y in corners]
+    color = tuple(round(sum(sorted(channel)[1:3]) / 2) for channel in zip(*samples))
+    background = Image.new("RGB", card.size, color)
+    fade_frames = min(OUTRO_SETTLE_FRAMES, frame_count - 1)
+    frames = []
+    for n in range(fade_frames):
+        t = n / fade_frames
+        alpha = t * t * (3 - 2 * t)
+        key = f"outro_fade_{n:02d}"
+        Image.blend(background, card, alpha).save(work / (key + ".png"), compress_level=1)
+        frames.append((key, 1))
+    return frames + [("outro", frame_count - fade_frames)]
 
 
 def outro_timing(cues, audio_frame_count, seconds):
@@ -375,9 +397,7 @@ def run(args):
         if "blank" in required:
             r.frame("blank")
         if "outro" in required:
-            with Image.open(args.outro_image) as art:
-                card = ImageOps.fit(ImageOps.exif_transpose(art).convert("RGB"), (W, H), Image.Resampling.LANCZOS)
-                card.save(work / "outro.png", compress_level=1)
+            seq = seq[:-1] + prepare_outro(work, args.outro_image, seq[-1][1])
         for a,b in zip(src, dst):
             key = f"cue_{a.num}"
             if key in required:

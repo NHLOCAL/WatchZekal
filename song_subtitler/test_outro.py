@@ -6,13 +6,33 @@ import unittest
 
 from lyric_style import background
 from produce_song import commands, manifest
-from render_watch import Cue, Renderer, outro_timing, timeline
+from render_watch import Cue, Renderer, outro_timing, prepare_outro, timeline
 from PIL import Image
 
 
 class OutroTest(unittest.TestCase):
     def setUp(self):
         self.cues = [Cue(1, 200, 2010, "source"), Cue(2, 500, 1400, "overlap")]
+
+    def test_credit_eases_in_then_holds_unmodified(self):
+        with TemporaryDirectory() as d:
+            base = Path(d)
+            art = base / "credit.png"
+            card = Image.new("RGB", (1280, 720), "#F1ECD2")
+            card.paste("#202020", (600, 300, 680, 420))
+            card.save(art)
+            seq = prepare_outro(base, art, 88)
+            self.assertEqual(len(seq), 16)
+            self.assertEqual(seq[-1], ("outro", 73))
+            self.assertEqual(sum(frames for _, frames in seq), 88)
+            red = []
+            for key, _ in seq:
+                with Image.open(base / (key + ".png")) as frame:
+                    red.append(frame.getpixel((640, 360))[0])
+            self.assertEqual((red[0], red[-1]), (241, 32))
+            self.assertTrue(all(left >= right for left, right in zip(red, red[1:])))
+            self.assertGreater(red[0] - red[8], red[0] - red[7])
+            self.assertGreater(red[7] - red[8], red[0] - red[1])
 
     def test_long_tail_uses_only_last_card_frames(self):
         self.assertEqual(outro_timing(self.cues, 250, 3.5), (162, 250))
