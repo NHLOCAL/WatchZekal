@@ -50,7 +50,8 @@
       "additionalProperties": false,
       "properties": {
         "seconds": {"type": "integer", "minimum": 1, "maximum": 30},
-        "fade_ms": {"type": "integer", "minimum": 0, "maximum": 1600}
+        "fade_ms": {"type": "integer", "minimum": 0, "maximum": 1600},
+        "tone": {"enum": ["muted", "original"]}
       }
     }
   },

@@ -12,5 +12,5 @@
     "min_title_gap": 21, "artist_size": 41, "artist_gap": 22, "ink": "#1C3534"
   },
   "caption_fades": {"max_ms": 400, "min_gap_ms": 360, "intro_ms": 1200},
-  "sponsor": {"seconds": 10, "fade_ms": 720}
+  "sponsor": {"seconds": 10, "fade_ms": 1280, "tone": "muted"}
 }

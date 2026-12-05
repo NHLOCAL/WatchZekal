@@ -365,6 +365,7 @@ def use_patch(src,tgt,raw,reviewed,metric,phrase_pairs=None,strict_pairs=False,a
        "estimated_boundaries":sum(x["start_basis"]=="estimated_phrase" for x in qa),
        "acoustic_estimated_boundaries":sum(x["start_basis"].startswith("acoustic_") for x in qa),
        "reviewed_pair_parents":len({x["parent"] for x in qa if x["pair_basis"]=="reviewed_pair"}),
+       "unreviewed_phrase_pairs":sorted({x["parent"] for x in qa if x["pair_basis"]=="automatic_pair"}),
        "flagged_reading_cues":sum(bool(x["flags"]) for x in qa),
        "max_source_px":max(metric.px(c.text) for c in sout),"max_hebrew_px":max(metric.px(c.text,True) for c in tout)}
     return sout,tout,{"summary":summary,"review":qa}

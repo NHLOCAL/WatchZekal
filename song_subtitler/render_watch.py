@@ -485,7 +485,7 @@ def run(args):
             filters = (
                 f"[0:v]fps=25,tpad=stop_mode=clone:stop=1,format=yuv420p,trim=end_frame={outro_start},setsar=1,setpts=PTS-STARTPTS[body];"
                 + sponsor_filter(2, motion_seconds, FPS, backdrop_index=3 if sponsor_fade else None,
-                                 fade_count=sponsor_fade) + ";"
+                                 fade_count=sponsor_fade, tone=style["sponsor"]["tone"]) + ";"
                 + f"[body][sponsor]concat=n=2:v=1:a=0,fps=25[{composite}]"
             )
             command += ["-i", str(outro_video.resolve())]

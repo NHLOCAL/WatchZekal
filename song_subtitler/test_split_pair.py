@@ -47,6 +47,12 @@ class SplitPairTests(unittest.TestCase):
         self.assertEqual(info["summary"]["prior_source_boundaries"],0)
         self.assertEqual(info["summary"]["estimated_boundaries"],1)
 
+    def test_draft_reports_automatic_phrase_pairs_for_review(self):
+        src,tgt = self.pair("A promise in quiet dawn; the promise outlived winter",
+                            "הבטחה בבוקר שקט; ההבטחה נשארה אחרי החורף")
+        _,_,info = use_patch(src,tgt,[],{},self.metric)
+        self.assertEqual(info["summary"]["unreviewed_phrase_pairs"],[12])
+
     def test_strict_requires_review_for_pixel_overflow(self):
         src,tgt = self.pair("A promise in quiet dawn; the promise outlived winter",
                             "הבטחה בבוקר שקט; ההבטחה נשארה אחרי החורף")

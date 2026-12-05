@@ -4,6 +4,6 @@ description: Produce or review private WatchZekal bilingual lyric videos with fa
 ---
 
 Read [the canonical song workflow](../../../song_subtitler/SONG_PIPELINE.md). Work from a
-verified performance and local song manifest. Translate text without rerunning audio,
-listen to uncertain timing, then check and render. Keep inputs private, use the exact
-visual profile or one documented override, and do not publish without approval.
+verified performance and local song manifest. Translate text without rerunning audio if a verified source transcript is already available. Keep the approved visual profile and private inputs.
+
+Before delivery do a distinct review pass: compare the meaning of source and target per timed segment, concentrating on revised lines, split boundaries, neighboring cues and uncertain audio. A valid timeline does not imply a faithful paired translation. Review each unique image for accuracy, composition, and readability under text. Verify a few high-risk points in the actual render instead of examining every frame. Fix clear errors and report any uncertainty that remains. Do not publish without approval.
