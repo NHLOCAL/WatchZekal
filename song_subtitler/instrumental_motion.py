@@ -6,6 +6,8 @@ import sys
 
 from PIL import Image, ImageDraw
 
+OVERLAY_SIZE = (268, 84)
+
 
 def parse_intervals(value):
     """Validate manifest value; endpoints are absolute seconds in the recording."""
@@ -60,15 +62,15 @@ def overlay_graph(index, first, fps):
     """Place the first crest with the title field, later crests on the caption canvas."""
     at = f"{first/fps:.6f}"
     return (f"[{index}:v]fps={fps},format=rgba[crest];"
-            f"[composite][crest]overlay=x='if(lt(t,{at}),832,(W-w)/2)':"
-            f"y='if(lt(t,{at}),516,(H-h)/2)':eof_action=pass[v]")
+            f"[composite][crest]overlay=x='if(lt(t,{at}),946-w/2,(W-w)/2)':"
+            f"y='if(lt(t,{at}),552-h/2,(H-h)/2)':eof_action=pass[v]")
 
 
 def prepare_overlay(work, audio, spans, first_caption, fps, frames):
     directory = work / "crest"
     directory.mkdir()
     transparent = Image.new("RGBA", (228, 72))
-    transparent.save(directory / "clear.png")
+    transparent.resize(OVERLAY_SIZE).save(directory / "clear.png")
     lines = ["ffconcat version 1.0"]
     def append(key, count):
         lines.extend([f"file {key}.png", f"duration {count/fps:.2f}"])
@@ -79,7 +81,7 @@ def prepare_overlay(work, audio, spans, first_caption, fps, frames):
         count = end-start
         for n, level in enumerate(_levels(audio, start, count, fps)):
             time = n/fps
-            reveal = _smooth(time/.75) * _smooth((count/fps-time)/.9)
+            reveal = _smooth(time/1.10) * _smooth((count/fps-time)/1.30)
             # Pale warm ink on caption artwork, dark green on bright title artwork.
             is_intro = start < first_caption
             rgb = (28, 53, 52) if is_intro else (234, 224, 207)
@@ -93,7 +95,7 @@ def prepare_overlay(work, audio, spans, first_caption, fps, frames):
                 x = 33+i*16
                 pen.rounded_rectangle((x, 36-h/2, x+3, 36+h/2), 1.5, fill=(*rgb, alpha))
             key = f"cue-{start+n:08d}"
-            tile.save(directory / (key+".png"), compress_level=1)
+            tile.resize(OVERLAY_SIZE, Image.Resampling.LANCZOS).save(directory / (key+".png"), compress_level=1)
             append(key, 1)
         position = end
     if position < frames:

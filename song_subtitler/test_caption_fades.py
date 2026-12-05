@@ -1,0 +1,43 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from PIL import Image
+
+from caption_fades import plan_edges, render_edges
+
+PROFILE = {"max_ms": 320, "min_gap_ms": 360}
+
+
+class CaptionFadesTest(unittest.TestCase):
+    def test_pacing_keeps_dense_cues_and_short_reads_sharp(self):
+        sequence = [("intro", 50), ("cue_1", 30), ("blank", 3), ("cue_2", 75),
+                    ("blank", 28), ("cue_3", 19), ("cue_4", 75), ("blank", 28),
+                    ("cue_5", 75), ("outro", 250)]
+        self.assertEqual(list(plan_edges(sequence, PROFILE, 25)),
+                         [("intro", 50, 0, 0), ("cue_1", 30, 0, 0), ("blank", 3, 0, 0),
+                          ("cue_2", 75, 0, 8), ("blank", 28, 0, 0), ("cue_3", 19, 0, 0),
+                          ("cue_4", 75, 0, 8), ("blank", 28, 0, 0), ("cue_5", 75, 8, 0),
+                          ("outro", 250, 0, 0)])
+
+    def test_dense_block_stays_full_contrast(self):
+        seq = [("blank", 4), ("cue_1", 52), ("cue_2", 30), ("blank", 6)]
+        self.assertEqual(render_edges(Path("does-not-exist"), seq, PROFILE, 25), seq)
+
+    def test_fades_are_eased_inside_cue_without_moving_frames(self):
+        seq = [("blank", 36), ("cue_1", 49), ("blank", 30)]
+        with TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            for name, value in (("blank", 0), ("cue_1", 255)):
+                Image.new("RGB", (4,4), (value,)*3).save(work / (name+".png"))
+            out = render_edges(work, seq, PROFILE, 25)
+            self.assertEqual(sum(f for _,f in out), 115)
+            self.assertEqual(out[0], ("blank", 36))
+            brightness = []
+            for name, count in out:
+                with Image.open(work / (name+".png")) as im:
+                    brightness.extend([im.getpixel((0,0))[0]]*count)
+            self.assertTrue(all(b == 0 for b in brightness[:36]+brightness[85:]))
+            self.assertTrue(any(0 < b < 255 for b in brightness[36:43]))
+            self.assertTrue(all(b == 255 for b in brightness[43:78]))
+            self.assertTrue(any(0 < b < 255 for b in brightness[78:85]))

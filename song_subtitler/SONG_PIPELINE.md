@@ -39,6 +39,10 @@ Use light, meaningful punctuation, following the [Hebrew lyric section of Netfli
 
 The translation prompt, split export, check, and renderer share the rule. Review `advisory_punctuation` in `check`; it lists cues where only one track signals a question or emphatic ending. Check nearby cues and the recording rather than copying punctuation blindly.
 
+### Caption transitions
+
+Longer cues beside a readable pause fade gently from or to the unchanged caption artwork. The fade stays within the cue, is capped at 320 ms by default, and has no effect on a cue edge with a gap under 360 ms. Short cues, adjacent or overlapping lyrics, title cards and the sponsor do not crossfade. Set `style.caption_fades.max_ms` to 0 for hard cuts everywhere, or adjust `min_gap_ms` in the same profile.
+
 ## Instrumental movement (optional)
 
 Verify the actual recording by ear before enabling motion; a gap in either SRT is not evidence that no one is singing. Set `"instrumental_motion": [[12.0, 25.0], [133.8, 147.0]]` in the song manifest to animate only these absolute-second ranges. Intervals must be at least eight seconds and cannot overlap a lyric cue or the sponsor. When present, a small indicator reacts to the audio locally and fades out inside each approved range. It sits on the existing opener or, mid-song, on the unchanged caption artwork. No titles reappear and no rendering behavior changes for songs that omit the field.

@@ -465,7 +465,9 @@ def run(args):
             key = f"cue_{a.num}"
             if key in required:
                 r.frame(key, a.text, b.text, duration=(a.end-a.start)/1000)
-        # Sparse PNG timestamps: decoding cost is one image per cue rather than one per frame.
+        from caption_fades import render_edges
+        seq = render_edges(work, seq, style["caption_fades"], FPS)
+        # Sparse PNG timestamps: only cue changes and eased edges need new images.
         lines = ["ffconcat version 1.0"]
         for key, count in seq:
             lines += [f"file {key}.png", f"duration {count/FPS:.2f}"]

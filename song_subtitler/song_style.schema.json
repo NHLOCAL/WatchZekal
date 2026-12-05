@@ -22,6 +22,14 @@
         "tint_opacity": {"type": "number", "minimum": 0, "maximum": 0.85}
       }
     },
+    "caption_fades": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_ms": {"type": "integer", "minimum": 0, "maximum": 480},
+        "min_gap_ms": {"type": "integer", "minimum": 160, "maximum": 1000}
+      }
+    },
     "sponsor": {
       "type": "object",
       "additionalProperties": false,
