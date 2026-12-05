@@ -86,7 +86,7 @@ def check(data):
     from render_watch import W, WIDTH, ASSETS, SOURCE, TARGET, YIDDISH_LIGATURES, direction, read_srt
     from lyric_punctuation import cue_tone
     from instrumental_motion import check_intervals
-    from render_watch import frame_at
+    from render_watch import FRAME_MS, frame_at, intro_lead_in
     src = read_srt(data["source"], lyric_punctuation=True)
     he = read_srt(data["hebrew"], lyric_punctuation=True)
     if [(c.num, c.start, c.end) for c in src] != [(c.num, c.start, c.end) for c in he]:
@@ -133,6 +133,7 @@ def check(data):
         if not 1.2 <= duration <= 7 or cps > 17:
             rate_flags.append({"cue": left.num, "seconds": round(duration,3), "hebrew_cps": round(cps,1)})
     return {"cues": len(src), "limit_rows_total": 2, "width_px": width,
+            "intro_lead_in_ms": intro_lead_in(src, data["style"]["short_intro"]) * FRAME_MS,
             "needs_layout_edit": width_flags, "shared_caption_cues": shared_cues, "advisory_pacing": rate_flags,
             "advisory_punctuation": tone_flags}
 

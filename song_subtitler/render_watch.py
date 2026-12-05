@@ -331,13 +331,21 @@ def prepare_outro(work, image_path, frame_count):
     return frames + [("outro", frame_count - fade_frames)]
 
 
-def outro_timing(cues, audio_frame_count, seconds):
+def intro_lead_in(cues, settings):
+    """Frame-aligned presentation pad for songs with very little natural intro."""
+    if settings["threshold_ms"] == 0 or cues[0].start >= settings["threshold_ms"]:
+        return 0
+    return frame_at(settings["lead_in_ms"])
+
+
+def outro_timing(cues, audio_frame_count, seconds, *, max_audio_overlap=None):
     """Return card start and total frames without moving any original cue."""
     if not math.isfinite(seconds) or not 1 <= seconds <= 30:
         raise ValueError("outro duration must be between 1 and 30 seconds")
     minimum = math.ceil(seconds * FPS)
     last_caption = frame_at(max(cue.end for cue in cues))
-    start = max(last_caption, audio_frame_count - minimum)
+    overlap = minimum if max_audio_overlap is None else min(minimum, max_audio_overlap * FPS)
+    start = max(last_caption, audio_frame_count - overlap)
     return start, max(audio_frame_count, start + minimum)
 
 
@@ -435,7 +443,8 @@ def run(args):
     if outro_video is not None:
         if not outro_html:
             validate_outro_video(outro_video, motion_seconds)
-        outro_start, frames = outro_timing(src, audio_frame_count, motion_seconds)
+        outro_start, frames = outro_timing(src, audio_frame_count, motion_seconds,
+                                          max_audio_overlap=style["sponsor"]["audio_overlap_seconds"])
     elif args.outro_image is not None:
         seconds = DEFAULT_OUTRO_SECONDS if args.outro_seconds is None else args.outro_seconds
         outro_start, frames = outro_timing(src, audio_frame_count, seconds)
@@ -443,6 +452,16 @@ def run(args):
     raw_motion = getattr(args, "instrumental_motion", None)
     intervals = parse_intervals(json.loads(raw_motion)) if raw_motion else []
     spans = check_intervals(intervals, src, frame_at, audio_frame_count, outro_start)
+    lead_frames = intro_lead_in(src, style["short_intro"])
+    lead_ms = lead_frames * FRAME_MS
+    if lead_frames:
+        src, dst = ([replace(c, start=c.start + lead_ms, end=c.end + lead_ms) for c in track]
+                    for track in (src, dst))
+        spans = [(start + lead_frames, end + lead_frames) for start, end in spans]
+        audio_frame_count += lead_frames
+        frames += lead_frames
+        if outro_start is not None:
+            outro_start += lead_frames
     overlap_count = 0
     prev_end = 0
     for cue in src:
@@ -493,7 +512,8 @@ def run(args):
                 command += ["-loop", "1", "-framerate", str(FPS), "-i", str(work / "blank.png")]
         if spans:
             first = frame_at(src[0].start)
-            overlay = prepare_overlay(work, args.audio.resolve(), spans, first, FPS, frames)
+            overlay = prepare_overlay(work, args.audio.resolve(), spans, first, FPS, frames,
+                                      audio_offset_frames=lead_frames)
             command += ["-f", "concat", "-safe", "1", "-i", str(overlay)]
             filters = (filters or "[0:v]fps=25,format=yuv420p[composite]") + ";" + overlay_graph(
                 (3 + bool(sponsor_fade)) if outro_video is not None else 2, first, FPS)
@@ -504,8 +524,13 @@ def run(args):
         command += ["-t", f"{frames/FPS:.2f}", "-c:v", "libx264", "-preset", "veryfast",
                     "-tune", "stillimage", "-crf", "18", "-threads:v", "4",
                     "-c:a", "aac", "-b:a", "192k"]
+        audio_filters = []
+        if lead_frames:
+            audio_filters.append(f"adelay={lead_ms}:all=1")
         if frames > audio_frame_count:
-            command += ["-af", "apad"]
+            audio_filters.append("apad")
+        if audio_filters:
+            command += ["-af", ",".join(audio_filters)]
         command += ["-movflags", "+faststart", str(sample)]
         subprocess.run(command, check=True)
         os.chmod(sample, 0o600)

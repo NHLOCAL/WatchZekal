@@ -66,7 +66,7 @@ def overlay_graph(index, first, fps):
             f"y='if(lt(t,{at}),552-h/2,(H-h)/2)':eof_action=pass[v]")
 
 
-def prepare_overlay(work, audio, spans, first_caption, fps, frames):
+def prepare_overlay(work, audio, spans, first_caption, fps, frames, *, audio_offset_frames=0):
     directory = work / "crest"
     directory.mkdir()
     transparent = Image.new("RGBA", (228, 72))
@@ -79,7 +79,7 @@ def prepare_overlay(work, audio, spans, first_caption, fps, frames):
         if start > position:
             append("clear", start-position)
         count = end-start
-        for n, level in enumerate(_levels(audio, start, count, fps)):
+        for n, level in enumerate(_levels(audio, start - audio_offset_frames, count, fps)):
             time = n/fps
             reveal = _smooth(time/1.10) * _smooth((count/fps-time)/1.30)
             # Pale warm ink on caption artwork, dark green on bright title artwork.

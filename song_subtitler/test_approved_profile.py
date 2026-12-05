@@ -25,7 +25,7 @@ class ApprovedProfileTests(unittest.TestCase):
             self.assertEqual(style["hebrew"]["size"], 82)
             self.assertEqual(style["width"], 1088)
             self.assertEqual(style["panel"]["tint_opacity"], 0.45)
-            self.assertEqual(style["sponsor"]["seconds"], 10)
+            self.assertEqual(style["sponsor"]["seconds"], 20)
         for override in ({"source":{"typo":1}}, {"width":1201}, {"panel":{"left":1279}},
                          {"source":{"center_y":400}}, {"panel":{"blur_radius":float("nan")}}):
             with self.subTest(override=override), self.assertRaises(ValueError):

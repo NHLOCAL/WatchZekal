@@ -50,6 +50,18 @@ Verify the actual recording by ear before enabling motion; a gap in either SRT i
 
 ## Animated sponsor
 
-The silent ten-second sponsor renders from [the approved local HTML](../assets/brand/alefbot-sponsor.html). It shows **תומלל ותורגם באמצעות אלף בוט** and **חפשו אותנו בגוגל** with the logo to the right, no ring or link, and moving waves behind stationary copy. It starts in the last ten seconds when possible, never over lyrics; if needed, only the shortage is added after the original audio. In the first 1.28 seconds of that slot, dissolve gently from the plain song artwork into the sponsor. The muted pale brand background reduces the jump from the dark lyrics frame without changing the layout or approved wording. The sponsor still occupies exactly ten seconds (including its fade), title/logo never animate independently, and the fade starts after the last cue. Set `style.sponsor.fade_ms` to 0 for a hard cut or set `style.sponsor.tone` to `"original"` to keep the brighter background. The muted grade is applied during video composition; HTML layout and cache source are unchanged.
+The silent 20-second sponsor renders from [the approved local HTML](../assets/brand/alefbot-sponsor.html). It shows **תומלל ותורגם באמצעות אלף בוט** and **חפשו אותנו בגוגל** with the logo to the right, no ring or link, and moving waves behind stationary copy. It starts no earlier than the last ten seconds of the original audio, never over lyrics; if needed, only the shortage is added after the original audio. In the first 1.28 seconds of that slot, dissolve gently from the plain song artwork into the sponsor. The muted pale brand background reduces the jump from the dark lyrics frame without changing the layout or approved wording. The sponsor still occupies exactly 20 seconds by default (including its fade), title/logo never animate independently, and the fade starts after the last cue. Set `style.sponsor.fade_ms` to 0 for a hard cut or set `style.sponsor.tone` to `"original"` to keep the brighter background. The muted grade is applied during video composition; HTML layout and cache source are unchanged.
 
 The first render needs Node.js 22+ and a local Chromium-family browser; set `CHROMIUM_BIN` if yours is not discovered. FFmpeg encodes the HTML locally with no external requests. All songs with the same source, assets and duration reuse the verified clip from the user's cache (override with `WATCHZEKAL_CACHE_DIR`); no MP4 belongs in the repo. For approved already-rendered drafts, an explicit `outro_video` remains supported: 1280×720, 25 fps, silent and exactly `style.sponsor.seconds`. The old still-card flag is only for archival reproduction.
+
+**Intro and sponsor timing.** If the first lyric is under 3 seconds from the start
+of the recording, the opener gets a 5-second silent lead-in. Only the rendered
+timeline moves: audio, both subtitle tracks and any verified musical spans shift
+together; the source audio and SRTs are never edited. To disable the lead-in for
+a song, set `"style": {"short_intro": {"lead_in_ms": 0}}`. Set the first cue to the
+actual first sung lyric rather than to a title or music annotation.
+
+The HTML sponsor runs for 20 seconds by default, including its dissolve. It starts
+after the last caption and overlaps at most the final 10 seconds of the original
+audio, so extending the sponsor alone does not move it earlier into the song.
+The duration and maximum overlap can be overridden in `style.sponsor`.
