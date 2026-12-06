@@ -417,18 +417,21 @@ def run(args):
     style = load_style(json.loads(args.style_json) if getattr(args, "style_json", None) else None)
     motion_seconds = style["sponsor"]["seconds"]
     outro_video = getattr(args, "outro_video", None)
+    outro_audio = getattr(args, "outro_audio", None)
     outro_html = getattr(args, "outro_html", False)
     caption_blur = getattr(args, "caption_blur", False)
     if caption_blur and args.caption_image is None:
         raise ValueError("--caption-blur requires --caption-image")
     motion = outro_html or outro_video is not None
+    if outro_audio is not None and not motion:
+        raise ValueError("--outro-audio requires a motion sponsor")
     if args.outro_seconds is not None and args.outro_image is None and not motion:
         raise ValueError("--outro-seconds requires an outro asset")
     if sum((args.outro_image is not None, outro_video is not None, bool(outro_html))) > 1:
         raise ValueError("Choose only one outro asset")
     if motion and args.outro_seconds not in (None, motion_seconds):
         raise ValueError("--outro-seconds conflicts with the motion sponsor duration in the profile")
-    inputs += [p.resolve() for p in (args.intro_image, args.title_font, args.outro_image, outro_video, args.caption_image) if p is not None]
+    inputs += [p.resolve() for p in (args.intro_image, args.title_font, args.outro_image, outro_video, outro_audio, args.caption_image) if p is not None]
     output = args.output.resolve()
     if output in inputs:
         raise ValueError("output must not overwrite an input")
@@ -471,6 +474,9 @@ def run(args):
         frames += lead_frames
         if outro_start is not None:
             outro_start += lead_frames
+    if outro_audio is not None:
+        music_start = max(outro_start, audio_frame_count)
+        music_duration = min(5 * FPS, audio_frames(outro_audio), frames - music_start)
     overlap_count = 0
     prev_end = 0
     for cue in src:
@@ -483,7 +489,7 @@ def run(args):
         r = Renderer(args.assets, work, args.theme, args.accent, args.motif, args.intro_image, args.title_font, args.intro_baked, args.strict_two_lines, args.caption_image, caption_blur, style)
         seq = timeline(src, outro_start if outro_video else frames, None if outro_video else outro_start)
         from caption_fades import intro_frames, render_edges
-        from sponsor_fade import fade_frames, sponsor_filter
+        from sponsor_fade import fade_frames, sponsor_audio_filter, sponsor_filter
         sponsor_fade = fade_frames(motion_seconds, style["sponsor"]["fade_ms"], FPS) if outro_video else 0
         required = {key for key, _ in seq}
         if "intro" in required:
@@ -526,8 +532,15 @@ def run(args):
             command += ["-f", "concat", "-safe", "1", "-i", str(overlay)]
             filters = (filters or "[0:v]fps=25,format=yuv420p[composite]") + ";" + overlay_graph(
                 (3 + bool(sponsor_fade)) if outro_video is not None else 2, first, FPS)
+        audio_output = "1:a:0"
+        if outro_audio is not None and music_duration > 0:
+            audio_index = command.count("-i")
+            command += ["-i", str(outro_audio.resolve())]
+            filters += ";" + sponsor_audio_filter(audio_index, start=music_start, duration=music_duration,
+                                                  lead_ms=lead_ms, fps=FPS)
+            audio_output = "[a]"
         if filters:
-            command += ["-filter_complex_threads", "1", "-filter_complex", filters, "-map", "[v]", "-map", "1:a:0"]
+            command += ["-filter_complex_threads", "1", "-filter_complex", filters, "-map", "[v]", "-map", audio_output]
         else:
             command += ["-map", "0:v:0", "-map", "1:a:0", "-vf", "fps=25,format=yuv420p"]
         command += ["-t", f"{frames/FPS:.2f}", "-c:v", "libx264", "-preset", "veryfast",
@@ -538,7 +551,7 @@ def run(args):
             audio_filters.append(f"adelay={lead_ms}:all=1")
         if frames > audio_frame_count:
             audio_filters.append("apad")
-        if audio_filters:
+        if audio_filters and audio_output == "1:a:0":
             command += ["-af", ",".join(audio_filters)]
         command += ["-movflags", "+faststart", str(sample)]
         subprocess.run(command, check=True)
@@ -565,6 +578,7 @@ def main():
     parser.add_argument("--caption-blur", action="store_true", help="Apply a local contrast panel to unprepared --caption-image")
     parser.add_argument("--outro-html", action="store_true", help="Render the approved local HTML sponsor when absent from cache")
     parser.add_argument("--outro-video", type=Path, help="Local 25 fps motion sponsor without audio")
+    parser.add_argument("--outro-audio", type=Path, help="Local music for the motion sponsor after the original song")
     parser.add_argument("--outro-image", type=Path, help="Local prepared credit card; begins after the last subtitle")
     parser.add_argument("--outro-seconds", type=float, help="Minimum seconds to show the credit card (default: 3.5; range: 1–30)")
     parser.add_argument("--instrumental-motion", help="JSON list of reviewed instrumental windows in seconds")

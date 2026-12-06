@@ -1,4 +1,5 @@
 import json
+from array import array
 from io import BytesIO
 from pathlib import Path
 import shutil
@@ -78,9 +79,12 @@ class ApprovedProfileTests(unittest.TestCase):
             Image.new("RGB",(1280,720),"#252631").save(path/"caption.png")
             subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","sine=frequency=250:d=7",
                             str(path/"audio.wav")], check=True)
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=650:d=6",
+                            str(path / "sponsor.wav")], check=True)
             data = dict(title="Synthetic", artist="Example", audio="audio.wav",
                         source="source.srt", hebrew="hebrew.srt", intro_image="intro.png",
                         caption_image="caption.png", caption_blur=True, video="done.mp4",
+                        outro_audio="sponsor.wav",
                         style={"panel":{"tint_opacity":0.41}})
             (path/"song.json").write_text(json.dumps(data),encoding="utf-8")
             config = manifest(path/"song.json")
@@ -88,11 +92,11 @@ class ApprovedProfileTests(unittest.TestCase):
             _, render = commands(config, object())
             self.assertIn("--outro-html",render)
             self.assertTrue(config["outro_html"])
-            clip = sponsor_video(10)
+            clip = sponsor_video(20)
             before = clip.stat().st_mtime_ns
             result = subprocess.run(render, check=True, capture_output=True, text=True)
-            self.assertNotIn("Rendering 10s sponsor", result.stderr)
-            self.assertEqual(sponsor_video(10), clip)
+            self.assertNotIn("Rendering 20s sponsor", result.stderr)
+            self.assertEqual(sponsor_video(20), clip)
             self.assertEqual(clip.stat().st_mtime_ns, before)
 
             def sponsor_frame(second):
@@ -111,14 +115,24 @@ class ApprovedProfileTests(unittest.TestCase):
             video, audio = json.loads(probe)["streams"]
             self.assertEqual((video["width"], video["height"], video["avg_frame_rate"],
                               video["nb_frames"], video["duration"]),
-                             (1280, 720, "25/1", "375", "15.000000"))
-            self.assertEqual((audio["codec_type"],audio["duration"]),("audio","15.000000"))
+                              (1280, 720, "25/1", "838", "33.520000"))
+            self.assertEqual((audio["codec_type"], audio["duration"]), ("audio", "33.520000"))
+            # Five seconds of opener pad, the seven-second song, then the 1.52-second hold.
+            def peak(second):
+                pcm = subprocess.check_output(["ffmpeg", "-v", "error", "-ss", second, "-i", str(path / "done.mp4"),
+                                               "-t", "0.25", "-vn", "-ac", "1", "-ar", "8000", "-f", "s16le", "-"])
+                return max(abs(value) for value in array("h", pcm))
+            self.assertLess(peak("4.00"), 4)
+            self.assertGreater(peak("5.50"), 2500)
+            self.assertLess(peak("12.50"), 4)
+            self.assertGreater(peak("14.50"), 600)
+            self.assertLess(peak("19.00"), 4)
             def corner_at(second):
                 return subprocess.check_output(["ffmpeg","-v","error","-ss",second,
                     "-i",str(path/"done.mp4"),"-frames:v","1","-vf","crop=2:2:0:0",
                     "-f","rawvideo","-pix_fmt","rgb24","-"])[0]
-            self.assertLess(corner_at("4.96"), 80)
-            self.assertGreater(corner_at("5.00"), 200)
+            self.assertLess(corner_at("13.48"), 80)
+            self.assertGreater(corner_at("15.00"), 150)
 
 
 if __name__ == "__main__":

@@ -15,7 +15,7 @@ from sponsor import HTML as DEFAULT_SPONSOR_HTML
 
 HERE = Path(__file__).resolve().parent
 REQUIRED = {"title", "artist", "audio", "source", "hebrew", "video"}
-PATHS = {"audio", "source", "hebrew", "video", "intro_image", "outro_image", "outro_video", "caption_image", "title_font", "assets", "context"}
+PATHS = {"audio", "source", "hebrew", "video", "intro_image", "outro_image", "outro_video", "outro_audio", "caption_image", "title_font", "assets", "context"}
 CHOICES = {
     "theme": {"classic", "halo", "folio", "paper", "night"},
     "accent": {"teal", "amber", "violet", "blue", "rose", "olive"},
@@ -73,6 +73,8 @@ def manifest(path):
     if not data.get("outro_image") and not data.get("outro_video") and DEFAULT_SPONSOR_HTML.is_file():
         data["outro_html"] = True
     motion = data.get("outro_video") or data.get("outro_html")
+    if data.get("outro_audio") and not motion:
+        raise ValueError("outro_audio requires a motion sponsor")
     if motion and data.get("outro_seconds") not in (None, motion_seconds):
         raise ValueError("outro_seconds conflicts with the motion sponsor duration in style")
     if "outro_seconds" in raw and not (motion or data.get("outro_image")):
@@ -153,7 +155,7 @@ def commands(data, args):
               str(data["video"]), "--title", data["title"], "--artist", data["artist"],
               "--theme", data["theme"], "--accent", data["accent"], "--motif", data["motif"],
               "--strict-two-lines"]
-    for field in ("assets", "intro_image", "title_font", "outro_image", "outro_video", "caption_image"):
+    for field in ("assets", "intro_image", "title_font", "outro_image", "outro_video", "outro_audio", "caption_image"):
         if data.get(field):
             render.extend(["--" + field.replace("_", "-"), str(data[field])])
     if data.get("intro_image") and data["intro_baked"]:
