@@ -73,17 +73,19 @@ def main():
                           "thinking":THINKING_LEVEL.lower(),"max_output_tokens":o.max_output_tokens,"audio":False}))
         return
     if o.response_file:
-        result=json.loads(o.response_file.read_text("utf-8"));usage={}
+        result=json.loads(o.response_file.read_text("utf-8"))
+        model,usage=result.get("model",o.model),result.get("usage",{})
     else:
         key=os.getenv("GEMINI_API_KEY")
         if not key:raise RuntimeError("GEMINI_API_KEY is unavailable in this environment; no request made")
         result,usage=request(data,o.model,key,o.max_output_tokens)
+        model=o.model
     texts,review=validate(result,cues)
     flags=[{"id":c.num,"flags":r} for c in cues if (r:=reading_flags(c.text,texts[c.num],(c.end-c.start)/1000,
                        len(c.text.splitlines()),len(texts[c.num].splitlines())))]
     lines=[f"{c.num}\n{fmt(c.start)} --> {fmt(c.end)}\n{texts[c.num]}" for c in cues]
     o.output.write_text("\n\n".join(lines)+"\n",encoding="utf-8")
-    o.output.with_suffix(".review.json").write_text(json.dumps({"model":o.model,"usage":usage,"review":review,"reading_flags":flags},
+    o.output.with_suffix(".review.json").write_text(json.dumps({"model":model,"usage":usage,"cues":result["cues"],"review":review,"reading_flags":flags},
                                                    ensure_ascii=False,indent=2),encoding="utf-8")
     print(f"Validated {len(cues)} unchanged cue intervals; {len(flags)} flagged for reading review.")
 if __name__=="__main__":
