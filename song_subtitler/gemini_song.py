@@ -7,6 +7,7 @@ import urllib.request
 
 DEFAULT_MODEL = "gemini-4-argon"
 THINKING_LEVEL = "MEDIUM"
+THINKING_LEVELS = (THINKING_LEVEL, "HIGH")
 MAX_INLINE_REQUEST_BYTES = 20_000_000
 HOST = "https://generativelanguage.googleapis.com"
 
@@ -16,14 +17,18 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def generate_json(parts, *, instruction, schema, model, key, max_tokens, timeout=150):
+def generate_json(parts, *, instruction, schema, model, key, max_tokens, timeout=150,
+                  thinking_level=THINKING_LEVEL):
     if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,100}", model):
         raise ValueError("Invalid Gemini model ID")
+    level = thinking_level.upper()
+    if level not in THINKING_LEVELS:
+        raise ValueError(f"Unsupported thinking level: {thinking_level}")
     body = {
         "systemInstruction": {"parts": [{"text": instruction}]},
         "contents": [{"role": "user", "parts": parts}],
         "generationConfig": {
-            "thinkingConfig": {"thinkingLevel": THINKING_LEVEL},
+            "thinkingConfig": {"thinkingLevel": level},
             "maxOutputTokens": max_tokens,
             "responseMimeType": "application/json",
             "responseJsonSchema": schema,

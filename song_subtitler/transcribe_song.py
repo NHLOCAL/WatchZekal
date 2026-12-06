@@ -9,7 +9,7 @@ from pathlib import Path
 import sys
 
 from align_watch import fmt
-from gemini_song import DEFAULT_MODEL, MAX_INLINE_REQUEST_BYTES, THINKING_LEVEL, generate_json
+from gemini_song import DEFAULT_MODEL, MAX_INLINE_REQUEST_BYTES, THINKING_LEVEL, THINKING_LEVELS, generate_json
 from lyric_punctuation import TRANSCRIPTION_PUNCTUATION_PROMPT, normalize_lyric_text
 
 AUDIO_TYPES = {
@@ -77,6 +77,8 @@ def main():
     parser.add_argument("--lyrics-file", type=Path, help="Optional UTF-8 lyric reference")
     parser.add_argument("--output", type=Path, help="New draft SRT file")
     parser.add_argument("--model", default=DEFAULT_MODEL)
+    parser.add_argument("--thinking-level", type=str.upper, choices=THINKING_LEVELS,
+                        default=THINKING_LEVEL, help="Use HIGH for difficult excerpts (default MEDIUM)")
     parser.add_argument("--live", action="store_true", help="Authorize one Gemini audio request")
     args = parser.parse_args()
     if args.live and args.output is None:
@@ -100,7 +102,7 @@ def main():
         raise ValueError("Gemini inline request exceeds 20 MB. Use a smaller local copy of the full recording.")
     if not args.live:
         print(json.dumps({
-            "model": args.model, "thinking": THINKING_LEVEL.lower(),
+            "model": args.model, "thinking": args.thinking_level.lower(),
             "audio_bytes": audio_size, "has_reference": bool(reference),
         }))
         return
@@ -114,7 +116,7 @@ def main():
         parts.append({"text": json.dumps({"reference_lyrics": reference}, ensure_ascii=False)})
     result, _ = generate_json(
         parts, instruction=INSTRUCTION, schema=SCHEMA, model=args.model, key=key,
-        max_tokens=12000, timeout=300,
+        max_tokens=12000, timeout=300, thinking_level=args.thinking_level,
     )
     draft = draft_srt(result).encode("utf-8")
     with args.output.open("xb") as output:
