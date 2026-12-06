@@ -30,19 +30,18 @@ Use [song_style.json](song_style.json) for defaults and [its schema](song_style.
 
 ## Artwork
 
-If approved art is missing, generate it with the image tool rather than asking the user to supply it or using a placeholder SVG. Generate a clean, text-free 16:9 opener and its matching caption plate. Add titles and branding in code.
+### Select an art profile
 
-Aim for an illustrated record sleeve or book cover, not a film still: one simple, identifiable motif from a specific line, image or moment in the song. Prefer objects, places or gestures shown through their traces rather than people. Choose the medium per song: quiet gouache and pencil, grainy ink or risograph, textured paper relief, or a spare typographic poster with a small illustration. Keep it tactile and restrained, not glossy, photoreal, crowded or generically gloomy. Let light, a printed shape or texture carry across the frame into the title area; avoid two visibly disconnected halves. Keep the song title large enough to lead at phone size. The approved examples use an open prayer book by a window for Tatty, and a blue doorway with a small scarf for Bald Bald. Treat them as examples of song-specific storytelling, not templates to copy.
+Use the user's current art direction and any profile they name. Otherwise read the repo's [ART_PROFILE.md](ART_PROFILE.md). A user can point to another profile or override a few choices in the brief, without changing this workflow or the skill. The art profile guides the agent; rendering parameters remain in `song_style.json`.
 
-For a new visual direction, try a few distinct small samples before producing a batch. Let the songs vary; the typography and lockup make them a series.
+### Generate and review
 
-### Art continuity gate
+1. **Brief from the lyrics.** Read the verified words, choose an identifiable moment or image, then decide the medium, palette, and brightness from the selected profile. Describe what should appear, including placement and light, rather than relying on mood words. For a batch, compare a few distinct small samples first; don't mistake rerolling the same brief for a new direction.
+2. **Give each visual reference one role.** Use approved artwork, when available, for a specific feature such as texture, palette, or composition. Tell the image model what to borrow and what to leave behind. For a local correction, recover the original plate and edit just the requested detail; if using a multi-image board, remove gutters before fitting.
+3. **Make two images for two jobs.** If approved art is missing, use the image tool rather than requiring a user-supplied image. Generate a clean, text-free 16:9 opener with space for the title; use the approved opener as the primary reference for a distinct caption plate. Preserve the subject, relative scale, framing, and visual identity, but adapt color, contrast, and texture where the captions sit. Match the actual crops side by side; don't substitute a uniform dark filter for the adaptation.
+4. **Review with real type.** Check the opener at phone size and the longest bilingual cue on the new plate. If image detail still competes with text, use `"caption_blur": true` for one feathered local backdrop; tune `style.panel` only if needed. Skip it on already softened art or when both lines are legible. Keep the approved caption sizes.
 
-- **Use the right reference.** Recover and edit the original caption plate for a correction; use the approved clean opener as primary reference for a new companion. Compare two approved opener/caption pairs. If using a multi-image board, remove gutters before fitting the individual plate to 16:9.
-- **Preserve the scene.** Match the subject, relative size, placement, palette, and drawing style. Compare the actual final crops side by side; a small zoom-out may help, but no blanket zoom or dark filter. Background shapes may bleed; keep key details inside the frame unless intentional. Change only the requested detail when correcting an approved plate, and verify it in the resulting image.
-- **Make room for both lines.** Preview the longest real cue at phone scale. Use subdued inks under the text. If detail still competes with either line, set `"caption_blur": true` for one fixed, softly feathered backdrop that softens brighter areas more than dark ones. Tune `style.panel` only if needed. Skip it on already softened art or when both lines are legible. Don’t darken the entire image or shrink the type. Noto Sans Regular/Bold stays close, without a divider.
-
-Build the opener with `python song_subtitler/opener_title.py clean-art.png opener.json intro.jpg` (`title_lines`, `artist`, optional `style.opener`). Preserve the quiet right-side title field, Suez One title/David Libre credit, long-title spacing, and fixed green **זה קל / מילים ותרגום** lockup. `opener_brand.py` can add only the lockup to an already designed unbranded title card.
+Add titles and branding in code: `python song_subtitler/opener_title.py clean-art.png opener.json intro.jpg` (`title_lines`, `artist`, optional `style.opener`). To add only the lockup to a designed title card, use `opener_brand.py`.
 
 ## Render and sample
 
