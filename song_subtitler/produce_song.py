@@ -9,6 +9,7 @@ import subprocess
 import sys
 import unicodedata
 
+from gemini_song import DEFAULT_MODEL
 from song_style import load_style
 from sponsor import HTML as DEFAULT_SPONSOR_HTML
 
@@ -21,7 +22,6 @@ CHOICES = {
     "motif": {"none", "horizon", "rings", "ridge"},
 }
 DEFAULTS = {"theme": "night", "accent": "amber", "motif": "none", "intro_baked": True}
-MODEL = "gemini-4-argon"
 
 def manifest(path):
     def no_duplicates(pairs):
@@ -139,7 +139,7 @@ def check(data):
 
 def commands(data, args):
     translate = [sys.executable, str(HERE / "rhyme_text.py"), "--source", str(data["source"]),
-                 "--output", str(data["hebrew"]), "--model", MODEL]
+                 "--output", str(data["hebrew"]), "--model", getattr(args, "model", DEFAULT_MODEL)]
     if data.get("context"):
         translate += ["--context", str(data["context"])]
     if getattr(args, "live", False):
@@ -177,9 +177,10 @@ def main(argv=None):
     for name in ("plan", "check", "render"):
         sub.add_parser(name)
     t = sub.add_parser("translate")
+    t.add_argument("--model", default=DEFAULT_MODEL, help=f"Gemini model ID (defaults to {DEFAULT_MODEL})")
     m = t.add_mutually_exclusive_group()
-    m.add_argument("--live", action="store_true", help="Explicitly allow one text-only Argon request")
-    m.add_argument("--response-file", type=Path, help="Reuse a private existing Argon JSON response offline")
+    m.add_argument("--live", action="store_true", help="Explicitly allow one text-only Gemini request")
+    m.add_argument("--response-file", type=Path, help="Reuse a private existing Gemini JSON response offline")
     args = cli.parse_args(argv)
     try:
         data = manifest(args.manifest)

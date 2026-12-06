@@ -1,8 +1,14 @@
 ---
 name: watchzekal-lyrics
-description: Produce or review private bilingual lyric videos with faithful translations, paired timing, and a selectable visual style.
+description: Use for producing, translating, illustrating, or reviewing WatchZekal lyric videos with paired source and Hebrew captions.
 ---
 
-Follow the [song workflow](../../../song_subtitler/SONG_PIPELINE.md). Before transcribing a new song, search the web for the full lyrics of the selected performance. Use the lyrics you find as a reference during transcription. If you find no lyrics online, use the model to transcribe directly from the recording. In both cases, verify the full transcript against the recording.
+Use the [WatchZekal song workflow](../../../song_subtitler/SONG_PIPELINE.md) and resume from the latest verified local inputs. Open the sections that apply to the requested work:
 
-Start [artwork](../../../song_subtitler/SONG_PIPELINE.md#artwork) only once the complete, verified source lyrics are ready. Use the art profile named by the user, otherwise load the repo's [default profile](../../../song_subtitler/ART_PROFILE.md). Create missing art with the image tool. Generate and review the opener first, using existing opener images as references when available. Then use the accepted opener's clean art as the primary reference for the caption background, with existing caption backgrounds as secondary references when available. Review difficult cue pairs, captions against the art, and a few rendered frames. Keep media private. Obtain approval before publishing.
+- [Song workspace](../../../song_subtitler/SONG_PIPELINE.md#song-workspace) defines where to put drafts and deliverables, how to record progress, and what to clean up.
+- [Source transcription](../../../song_subtitler/SONG_PIPELINE.md#source-transcription) covers searching for lyrics, drafting source captions with Gemini, and verifying them against the recording.
+- [Translation and timing](../../../song_subtitler/SONG_PIPELINE.md#translation-and-timing) covers translating the verified source and reviewing the paired SRTs.
+- [Artwork](../../../song_subtitler/SONG_PIPELINE.md#artwork) starts with complete, verified source lyrics. Create and review the opener first, then use its accepted clean art to develop the caption background.
+- [Render and sample](../../../song_subtitler/SONG_PIPELINE.md#render-and-sample) covers checking and rendering a private MP4.
+
+Reuse verified subtitles for visual revisions. Keep per-song inputs and outputs out of Git and obtain approval before publishing.

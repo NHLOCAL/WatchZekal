@@ -2,32 +2,56 @@
 
 Keep authorized audio, references, SRTs, per-song artwork, outputs, and keys out of Git. A visual revision never needs another transcription or translation call. No automatic publishing.
 
+## Song workspace
+
+Use the existing project directory when one is provided. For a new song, use one private directory per recording, for example `output/songs/<song-id>/` under the repo's ignored `output/` directory. Create folders as needed and keep `song.json` at the project root. Prefer relative paths so the project can move as a unit.
+
+| Location | Keep here |
+| --- | --- |
+| `inputs/` | The selected recording or a manifest path to its existing copy, plus any authorized lyrics reference needed to reproduce the work |
+| `subtitles/` | Verified source and Hebrew SRTs, plus any review report still needed |
+| `art/` | Accepted `opener-clean.png`, composed `intro.jpg` and accepted `caption.jpg` |
+| `exports/` | Versioned MP4s selected for delivery or specifically kept for comparison |
+| `.tmp/` | Replaceable drafts, converted audio, candidate art, sampled frames, test renders and diagnostic files. Give concurrent runs separate subdirectories. |
+
+Keep one short `WORKLOG.md` in the project root. Update it when a stage is verified or work pauses. Record the recording version, lyric source URL or direct-transcription result, model and settings used, the latest verified stage, accepted artifact paths, and the next unresolved item. For accepted artwork, record the chosen direction and references. Keep the notes brief and link to files by relative path.
+
+At each checkpoint, promote the accepted files to their durable locations, update `song.json` and the work log, and remove rejected candidates once the relevant check has passed. After verifying the final MP4, confirm that the manifest and work log point to files that still exist and that the accepted clean opener is available for future revisions. Then delete the disposable files created by the run, including failed exports and leftover render scratch it owns. Resolve the paths before deleting and confirm that each target is inside the song workspace and belongs to the current run. If work stops before verification, keep only the drafts or diagnostics needed to resume and note their paths. Preserve existing project files, originals, approved versions and shared caches.
+
 ## Setup
 
-Install `pip install -r song_subtitler/requirements-render.txt` (Pillow with RAQM), FFmpeg/FFprobe, and static Noto Sans and Noto Sans Hebrew Regular/Bold TTFs. The four unmodified fonts can also go in the manifest’s `assets` directory or its `fonts/` subdirectory. Put a local `song.json` beside the inputs; paths are relative to it:
+Install `pip install -r song_subtitler/requirements-render.txt` (Pillow with RAQM), FFmpeg/FFprobe, and static Noto Sans and Noto Sans Hebrew Regular/Bold TTFs. The four unmodified fonts can also go in the manifest’s `assets` directory or its `fonts/` subdirectory. Example `song.json`:
 
 ```json
 {
   "title": "Song title",
   "artist": "Performer",
-  "audio": "original.wav",
-  "source": "source.srt",
-  "hebrew": "hebrew.srt",
-  "intro_image": "intro.jpg",
-  "caption_image": "caption.jpg",
-  "video": "song-v01.mp4"
+  "audio": "inputs/original.mp3",
+  "source": "subtitles/source.srt",
+  "hebrew": "subtitles/hebrew.srt",
+  "intro_image": "art/intro.jpg",
+  "caption_image": "art/caption.jpg",
+  "video": "exports/song-v01.mp4"
 }
 ```
 
-Use [song_style.json](song_style.json) for defaults and [its schema](song_style.schema.json) for overrides. A manifest can supply partial `style` inline or a file path; pass that same override to `split_pair.py --style` when splitting.
+Run the examples from the repo root, using your own song directory in the input and output paths. Use [song_style.json](song_style.json) for defaults and [its schema](song_style.schema.json) for overrides. A manifest can supply partial `style` inline or a file path; pass that same override to `split_pair.py --style` when splitting.
 
-## Lyrics and timing
+## Source transcription
 
 1. **Find the source lyrics.** Before transcribing a new song, search the web for the full lyrics. Use the title, performer, and recording version to identify the closest match. Prefer an authorized source when available.
-2. **Transcribe and verify the recording.** Include the lyrics you find in the model's request alongside the recording so the model can use them as a reference during transcription. If you find no lyrics online, use the model to transcribe directly from the recording. Listen through the recording in both cases and verify that the transcript covers all sung lyrics, including repeats, variant lines, and uncertain words. Follow the selected performance when it differs from the reference. In English passages transliterate embedded Hebrew terms into Latin letters as sung. Keep genuine language switches in their original script. Set the first cue at the first sung words. For timing uncertainty, use the [optional timing audit](LYRIC_V2.md), then listen to the result. For audio transcription prompts, `python song_subtitler/lyric_punctuation.py` prints reusable instructions offline.
-3. **Translate text once.** `python song_subtitler/produce_song.py song.json translate` previews a request. Add `--live` for one authorized text-only Argon/Medium call, or `--response-file reviewed.json` to reuse a response offline. Optional `context` gives a local notes file. Preserve meaning, imagery and voice; favor natural Hebrew over calques, especially from Yiddish. Read the Hebrew on its own and then check it against the original. Rhyme only when the source rhymes and a natural equivalent works.
-4. **Pair and review.** Match IDs and timestamps; one row per language, one centered Hebrew-styled row only when both display texts are identical. Keep both SRTs. If a cue is too wide, shorten faithfully or split at sung phrase boundaries. Review changed/split cues with their neighbors for semantic alignment; correct anchors alone are not enough. Review `unreviewed_phrase_pairs`, listen to estimated timings, and use `split_pair.py --require-phrase-pairs` for final splits.
-5. **Check both tracks.** Run `python song_subtitler/produce_song.py song.json check` for layout, pacing, shared cues and punctuation flags. End plain cues without a comma or period, including before a closing quote. Keep meaningful internal marks and real questions/exclamations; align emphasis across languages without copying syntax. No ellipses for ordinary cue breaks. See [Netflix’s Hebrew lyric guidance](https://partnerhelp.netflixstudios.com/hc/en-us/articles/220636427-Hebrew-Timed-Text-Style-Guide).
+2. **Draft the source SRT.** Use the transcription command below. It previews locally by default. Add `--live` for one authorized request to Gemini using `GEMINI_API_KEY`. Gemini 4 Argon with `MEDIUM` thinking is the preferred default. Use `--model` to select another compatible model explicitly. Save lyrics found online in a local UTF-8 text file and pass it with `--lyrics-file`. The command sends the reference and the recording together using a fixed prompt. If the search found no lyrics, omit `--lyrics-file` to transcribe directly from the recording. For an unsupported format or a request over 20 MB, make a smaller MP3 copy of the full recording with the same timeline.
+3. **Verify and save `source.srt`.** Listen through the recording and check all sung lyrics, repeats, variant lines, `[unclear]` markers and cue timing. The performance determines the final words and timing. Use the [optional timing audit](LYRIC_V2.md) for doubtful boundaries, then listen to the result. Save the reviewed SRT at the manifest's `source` path. Reuse an existing source track once verified against the same performance.
+
+```bash
+python song_subtitler/transcribe_song.py --audio output/songs/demo/inputs/original.mp3 --lyrics-file output/songs/demo/inputs/reference.txt --output output/songs/demo/.tmp/source.draft.srt --live
+```
+
+## Translation and timing
+
+1. **Translate text once.** `python song_subtitler/produce_song.py output/songs/demo/song.json translate` previews a request. Add `--live` for one authorized text-only Argon/Medium call, or `--response-file` with an existing reviewed JSON response to reuse it offline. Use `--model` for an explicit Gemini model override. Optional `context` gives a local notes file. Preserve meaning, imagery and voice; favor natural Hebrew over calques, especially from Yiddish. Read the Hebrew on its own and then check it against the original. Rhyme only when the source rhymes and a natural equivalent works.
+2. **Pair and review.** Match IDs and timestamps; one row per language, one centered Hebrew-styled row only when both display texts are identical. Keep both SRTs. If a cue is too wide, shorten faithfully or split at sung phrase boundaries. Review changed/split cues with their neighbors for semantic alignment; correct anchors alone are not enough. Review `unreviewed_phrase_pairs`, listen to estimated timings, and use `split_pair.py --require-phrase-pairs` for final splits.
+3. **Check both tracks.** Run `python song_subtitler/produce_song.py output/songs/demo/song.json check` for layout, pacing, shared cues and punctuation flags. End plain cues without a comma or period, including before a closing quote. Keep meaningful internal marks and real questions/exclamations; align emphasis across languages without copying syntax. No ellipses for ordinary cue breaks. See [Netflix’s Hebrew lyric guidance](https://partnerhelp.netflixstudios.com/hc/en-us/articles/220636427-Hebrew-Timed-Text-Style-Guide).
 
 ## Artwork
 
@@ -35,11 +59,17 @@ Use [song_style.json](song_style.json) for defaults and [its schema](song_style.
 
 Use the user's current art direction and any profile they name. Otherwise read the repo's [ART_PROFILE.md](ART_PROFILE.md). A user can point to another profile or override a few choices in the brief, without changing this workflow or the skill. The art profile guides the agent; rendering parameters remain in `song_style.json`.
 
+### Vary directions and references
+
+Choose a motif from the verified lyrics. Consider several fitting combinations of medium, palette and light, and draw visual references from different approved songs and treatments. For each opener, use up to two pertinent examples from that pool. Give each example a specific role, such as print texture, light, or how the composition leaves room for a title. Rotate the sources and roles across songs so the same example does not set the look of the series. Leave the image model room to choose the exact framing, shapes, and small details within the brief and title-safe area.
+
+When several directions or references fit equally well, prefer an actual random draw from that shortlist, for example with `secrets.choice` in Python. Use a fresh random seed if the image tool exposes one, and record a seed only when reuse matters and the tool reports it. If the user or profile calls for a uniform batch, vary within that treatment.
+
 ### Generate and review
 
-1. **Brief from the lyrics.** Start the artwork once the complete, verified source lyrics are ready. Read the full lyrics, choose an identifiable moment or image, then decide the medium, palette, and brightness from the selected profile. Describe the composition and light. For a batch, compare a few distinct small samples first unless the selected profile calls for a deliberately uniform series.
-2. **Generate and review the opener first.** Attach two relevant approved opener images directly to the image tool when available. If only rendered videos are available, extract frames from their title cards. Give each reference one role, such as print texture or how shapes flow into the title area. Specify an original scene, medium, palette, and layout. Generate clean, text-free 16:9 art with enough contrast for the actual title and brand ink. Add the real title, credit, and branding in code, then compare the new title card at phone size alongside two or three comparable approved openers when available. Check the lettering and make sure the motif, medium, palette, or brightness distinguishes the song within the series. Select and keep the clean art for the accepted opener before generating the caption background.
-3. **Adapt the accepted opener into a caption background.** Attach that song’s clean opener art as the primary image and approved caption backgrounds from comparable songs as secondary references when available. If needed, use caption-phase frames from finished videos where no cue is displayed. The opener determines the subject, position, relative scale, crop, and visual identity. Use the secondary images to guide how much to quiet color, contrast, and texture where the captions sit while preserving detail elsewhere. Compare the resulting 16:9 crops side by side. For a local correction, recover the original plate and edit the affected area. Crop out board gutters before using images from a multi-image board.
+1. **Brief from the lyrics.** Start the artwork once the complete, verified source lyrics are ready. Read the full lyrics before selecting the visual direction. For a batch, compare a few distinct small samples first unless the selected profile calls for a deliberately uniform series.
+2. **Generate and review the opener first.** Attach the selected references directly in the image tool. If only rendered videos are available, extract frames from their title cards. Generate clean, text-free 16:9 art with enough contrast for the actual title and brand ink. Add the real title, credit, and branding in code, then compare the new title card at phone size alongside two or three comparable approved openers when available. Check the lettering and make sure the motif, medium, palette, or brightness distinguishes the song within the series. Select and keep the clean art for the accepted opener before generating the caption background.
+3. **Adapt the accepted opener into a caption background.** Attach that song’s clean opener art as the primary image. If helpful, choose secondary caption references from the wider pool to guide how much to quiet color, contrast, and texture behind the captions while preserving detail elsewhere. If needed, use caption-phase frames from finished videos where no cue is displayed. The accepted opener determines the subject, position, relative scale, crop, and visual identity. Compare the resulting 16:9 crops side by side. For a local correction, recover the original plate and edit the affected area. Crop out board gutters before using images from a multi-image board.
 4. **Review the caption background with real type.** Check the cues with the widest rendered source and Hebrew lines on the new plate. If the widest lines occur in different cues, check both. If image detail still competes with the text, use `"caption_blur": true` for one feathered local backdrop and tune `style.panel` only if needed. Keep the approved caption sizes.
 
 Add titles and branding in code: `python song_subtitler/opener_title.py clean-art.png opener.json intro.jpg` (`title_lines`, `artist`, optional `style.opener`). To add only the lockup to a designed title card, use `opener_brand.py`.
@@ -50,4 +80,4 @@ Add titles and branding in code: `python song_subtitler/opener_title.py clean-ar
 - **Instrumental motion:** Optional `"instrumental_motion": [[12.0, 25.0]]` uses recording-relative seconds and requires listening to each ≥8-second range; a subtitle gap alone isn’t evidence. No overlap with words or sponsor. Use the existing artwork mid-song, not a second title card.
 - **Ending:** The [local HTML sponsor](../assets/brand/alefbot-sponsor.html) runs 20 seconds including a muted 1.28-second dissolve, after the last cue and over at most the final 10 seconds of audio. If the last cue ends within 2.5 seconds of the audio end or slightly beyond it, hold the clean art for about 1.5 silent seconds after both finish. No extra hold when there is already a longer musical tail. Override via `style.sponsor` (`post_song_pause_ms: 0` disables the hold). Keep the stationary copy and right-side logo; only the background waves move.
 
-`python song_subtitler/produce_song.py song.json render` rechecks and produces a versioned private MP4 without overwriting files. The first HTML sponsor render needs Node.js 22+ and Chromium (`CHROMIUM_BIN`); later renders use the local cache (`WATCHZEKAL_CACHE_DIR`). An explicit silent 1280×720, 25 fps `outro_video` matching the configured duration is supported. Sample the title dissolve, long and changed cues, any art overlap and the final transition in the actual MP4; don’t inspect every frame.
+`python song_subtitler/produce_song.py output/songs/demo/song.json render` rechecks and produces a versioned private MP4 without overwriting files. The first HTML sponsor render needs Node.js 22+ and Chromium (`CHROMIUM_BIN`); later renders use the local cache (`WATCHZEKAL_CACHE_DIR`). An explicit silent 1280×720, 25 fps `outro_video` matching the configured duration is supported. Sample the title dissolve, long and changed cues, any art overlap and the final transition in the actual MP4; don’t inspect every frame.
