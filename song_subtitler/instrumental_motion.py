@@ -8,7 +8,7 @@ import sys
 from PIL import Image, ImageDraw
 
 OVERLAY_SIZE = (342, 108)
-MIN_GAP_SECONDS = 8
+MIN_GAP_SECONDS = 5
 
 
 def parse_intervals(value):
@@ -23,7 +23,7 @@ def parse_intervals(value):
             raise ValueError("Instrumental intervals require two finite timestamps in seconds")
         start, end = span
         if start < previous or not MIN_GAP_SECONDS <= end - start <= 90:
-            raise ValueError("Instrumental intervals must be ordered, disjoint, and 8–90 seconds long")
+            raise ValueError(f"Instrumental intervals must be ordered, disjoint, and {MIN_GAP_SECONDS}–90 seconds long")
         intervals.append([start, end])
         previous = end
     return intervals

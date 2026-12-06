@@ -13,11 +13,11 @@ CUES = [Cue(1, 20000, 22100, "first"), Cue(2, 31500, 34000, "second")]
 
 class InstrumentalMotionTest(unittest.TestCase):
     def test_require_sorted_bounded_windows(self):
-        for invalid in ([[0, 7]], [[0, 91]], [[True, 20]], [[0, float("inf")]],
+        for invalid in ([[0, 4.99]], [[0, 91]], [[True, 20]], [[0, float("inf")]],
                         [[9, 18], [15, 30]], [[-1, 10]], [[1, 2, 3]], "8-18"):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 parse_intervals(invalid)
-        self.assertEqual(parse_intervals([[0, 8], [23.1, 31.4]]), [[0, 8], [23.1, 31.4]])
+        self.assertEqual(parse_intervals([[0, 5], [23.1, 31.4]]), [[0, 5], [23.1, 31.4]])
 
     def test_allow_intro_and_blank_mid_song_not_lyrics_or_sponsor(self):
         self.assertEqual(check_intervals([[0, 8], [22.2, 30.6]], CUES, frame_at),
@@ -41,9 +41,9 @@ class InstrumentalMotionTest(unittest.TestCase):
                 self.assertIsNotNone(im.getchannel("A").getbbox())
 
     def test_automatic_motion_uses_audible_gaps_and_stops_before_sponsor(self):
-        with patch("instrumental_motion.silent_spans", return_value=[(0, 50), (255, 275), (900, 920)]):
+        with patch("instrumental_motion.silent_spans", return_value=[(0, 50), (175, 346), (900, 920)]):
             spans = motion_spans(Path("track.wav"), None, CUES, frame_at, 25, 1200, 1120, 30)
-            self.assertEqual(spans, [(50, 255), (553, 788), (920, 1120)])
+            self.assertEqual(spans, [(50, 175), (553, 788), (920, 1120)])
 
     def test_manual_intro_does_not_disable_middle_gaps(self):
         with patch("instrumental_motion.silent_spans", return_value=[]):
