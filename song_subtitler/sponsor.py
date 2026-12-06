@@ -12,6 +12,7 @@ import time
 HERE = Path(__file__).resolve().parent
 BRAND = HERE.parent / "assets" / "brand"
 HTML = BRAND / "alefbot-sponsor.html"
+MUSIC = BRAND / "first-light-particles.ogg"
 CAPTURE = HERE / "capture_sponsor.mjs"
 SOURCE_ASSETS = (
     BRAND / "alefbot-logo.png",

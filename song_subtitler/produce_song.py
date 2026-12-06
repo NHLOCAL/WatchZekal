@@ -11,7 +11,7 @@ import unicodedata
 
 from gemini_song import DEFAULT_MODEL
 from song_style import load_style
-from sponsor import HTML as DEFAULT_SPONSOR_HTML
+from sponsor import HTML as DEFAULT_SPONSOR_HTML, MUSIC as DEFAULT_SPONSOR_MUSIC
 
 HERE = Path(__file__).resolve().parent
 REQUIRED = {"title", "artist", "audio", "source", "hebrew", "video"}
@@ -94,9 +94,10 @@ def check(data):
     if [(c.num, c.start, c.end) for c in src] != [(c.num, c.start, c.end) for c in he]:
         raise ValueError("Source and Hebrew must have exactly the same ordered cue IDs and times")
     audio_end = audio_frames(data["audio"])
-    if data.get("outro_audio"):
-        audio_frames(data["outro_audio"])
-    outro_start, _ = configured_outro_timing(src, audio_end, data["style"], data.get("outro_video") or data.get("outro_html"),
+    motion = data.get("outro_video") or data.get("outro_html")
+    if motion:
+        audio_frames(data.get("outro_audio", DEFAULT_SPONSOR_MUSIC))
+    outro_start, _ = configured_outro_timing(src, audio_end, data["style"], motion,
                                               data.get("outro_image"), data.get("outro_seconds"))
     spans = motion_spans(data["audio"], data.get("instrumental_motion"), src, frame_at, FPS,
                          audio_end, outro_start, frame_at(data["style"]["caption_fades"]["intro_ms"]))

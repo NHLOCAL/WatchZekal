@@ -5,16 +5,22 @@ def fade_frames(seconds, fade_ms, fps):
     return min(round(fade_ms * fps / 1000), seconds * fps - 1)
 
 
-def sponsor_audio_filter(index, *, start, duration, lead_ms, fps):
-    """Place a short music cue in the available sponsor time after the song."""
+def sponsor_audio_filter(index, *, start, duration, lead_ms, fps,
+                         fades=(0.35, 0.65), overlap_seconds=0):
+    """Mix sponsor music without changing the level or timing of the song."""
     seconds = duration / fps
-    fade_in = min(0.35, seconds / 3)
-    fade_out = min(0.65, seconds / 3)
+    fade_in = min(fades[0], seconds / 3)
+    fade_out = min(fades[1], seconds / 3)
     delay_ms = round(start * 1000 / fps)
     song_delay = f"adelay={lead_ms}:all=1," if lead_ms else ""
+    # Keep the bed another 12 dB lower under the song, then bring it up over 1.2 seconds.
+    under_song = ""
+    if overlap_seconds > 0:
+        under_song = f"volume='0.25+0.75*clip((t-{overlap_seconds:.3f})/1.2,0,1)':eval=frame,"
     return (
         f"[1:a:0]{song_delay}apad[song];"
         f"[{index}:a:0]atrim=duration={seconds:.3f},asetpts=PTS-STARTPTS,volume=-10dB,"
+        f"{under_song}"
         f"afade=t=in:d={fade_in:.3f},afade=t=out:st={seconds-fade_out:.3f}:d={fade_out:.3f},"
         f"adelay={delay_ms}:all=1[bed];"
         "[song][bed]amix=inputs=2:duration=first:normalize=0[a]"

@@ -437,6 +437,10 @@ def run(args):
     motion = outro_html or outro_video is not None
     if outro_audio is not None and not motion:
         raise ValueError("--outro-audio requires a motion sponsor")
+    use_default_music = motion and outro_audio is None
+    if use_default_music:
+        from sponsor import MUSIC
+        outro_audio = MUSIC
     if args.outro_seconds is not None and args.outro_image is None and not motion:
         raise ValueError("--outro-seconds requires an outro asset")
     if sum((args.outro_image is not None, outro_video is not None, bool(outro_html))) > 1:
@@ -482,8 +486,10 @@ def run(args):
         if outro_start is not None:
             outro_start += lead_frames
     if outro_audio is not None:
-        music_start = max(outro_start, audio_frame_count)
-        music_duration = min(5 * FPS, audio_frames(outro_audio), frames - music_start)
+        music_start = outro_start if use_default_music else max(outro_start, audio_frame_count)
+        music_duration = min(audio_frames(outro_audio), frames - music_start)
+        if not use_default_music:
+            music_duration = min(5 * FPS, music_duration)
     overlap_count = 0
     prev_end = 0
     for cue in src:
@@ -543,8 +549,11 @@ def run(args):
         if outro_audio is not None and music_duration > 0:
             audio_index = command.count("-i")
             command += ["-i", str(outro_audio.resolve())]
-            filters += ";" + sponsor_audio_filter(audio_index, start=music_start, duration=music_duration,
-                                                  lead_ms=lead_ms, fps=FPS)
+            filters += ";" + sponsor_audio_filter(
+                audio_index, start=music_start, duration=music_duration, lead_ms=lead_ms, fps=FPS,
+                fades=(1.5, 2.0) if use_default_music else (0.35, 0.65),
+                overlap_seconds=max(0, audio_frame_count - music_start) / FPS,
+            )
             audio_output = "[a]"
         if filters:
             command += ["-filter_complex_threads", "1", "-filter_complex", filters, "-map", "[v]", "-map", audio_output]

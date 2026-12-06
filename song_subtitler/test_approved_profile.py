@@ -79,12 +79,9 @@ class ApprovedProfileTests(unittest.TestCase):
             Image.new("RGB",(1280,720),"#252631").save(path/"caption.png")
             subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","sine=frequency=250:d=7",
                             str(path/"audio.wav")], check=True)
-            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=650:d=6",
-                            str(path / "sponsor.wav")], check=True)
             data = dict(title="Synthetic", artist="Example", audio="audio.wav",
                         source="source.srt", hebrew="hebrew.srt", intro_image="intro.png",
                         caption_image="caption.png", caption_blur=True, video="done.mp4",
-                        outro_audio="sponsor.wav",
                         style={"panel":{"tint_opacity":0.41}})
             (path/"song.json").write_text(json.dumps(data),encoding="utf-8")
             config = manifest(path/"song.json")
@@ -125,8 +122,10 @@ class ApprovedProfileTests(unittest.TestCase):
             self.assertLess(peak("4.00"), 4)
             self.assertGreater(peak("5.50"), 2500)
             self.assertLess(peak("12.50"), 4)
-            self.assertGreater(peak("14.50"), 600)
-            self.assertLess(peak("19.00"), 4)
+            self.assertLess(peak("13.55"), 300)
+            self.assertTrue(600 < peak("18.00") < 3000)
+            self.assertGreater(peak("30.00"), 600)
+            self.assertLess(peak("33.25"), 550)
             def corner_at(second):
                 return subprocess.check_output(["ffmpeg","-v","error","-ss",second,
                     "-i",str(path/"done.mp4"),"-frames:v","1","-vf","crop=2:2:0:0",

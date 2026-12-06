@@ -1,8 +1,10 @@
+from array import array
+import math
 import shutil
 import subprocess
 import unittest
 
-from sponsor_fade import fade_frames, sponsor_filter
+from sponsor_fade import fade_frames, sponsor_audio_filter, sponsor_filter
 
 
 class SponsorFadeTest(unittest.TestCase):
@@ -36,3 +38,32 @@ class SponsorFadeTest(unittest.TestCase):
             return raw[0]
         self.assertLess(luma("black"), 5)
         self.assertTrue(207 < luma("white") < 231)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "requires FFmpeg")
+    def test_sponsor_music_fades_and_stays_behind_the_original_song(self):
+        graph = sponsor_audio_filter(2, start=50, duration=500, lead_ms=0, fps=25,
+                                     fades=(1.5, 2.0), overlap_seconds=2)
+        raw = subprocess.check_output([
+            "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=16x16:d=1",
+            "-f", "lavfi", "-i", "sine=frequency=250:d=4",
+            "-f", "lavfi", "-i", "sine=frequency=650:d=20",
+            "-filter_complex_threads", "1", "-filter_complex", graph, "-map", "[a]",
+            "-t", "22", "-ar", "8000", "-f", "s16le", "-",
+        ])
+        pcm = array("h", raw)
+        self.assertEqual(len(pcm), 22 * 8000)
+
+        def tone_amplitude(hz, seconds):
+            start = round(seconds * 8000)
+            window = pcm[start:start + 2000]
+            step = 2 * math.pi * hz / 8000
+            sin = sum(value * math.sin(i * step) for i, value in enumerate(window))
+            cos = sum(value * math.cos(i * step) for i, value in enumerate(window))
+            return 2 * math.hypot(sin, cos) / len(window)
+
+        self.assertAlmostEqual(tone_amplitude(250, 1), tone_amplitude(250, 3.5), delta=5)
+        full_bed = tone_amplitude(650, 6)
+        self.assertGreater(full_bed, 1000)
+        self.assertLess(tone_amplitude(650, 3.5), full_bed * 0.30)
+        self.assertLess(tone_amplitude(650, 2), full_bed * 0.05)
+        self.assertLess(tone_amplitude(650, 21.75), full_bed * 0.10)
