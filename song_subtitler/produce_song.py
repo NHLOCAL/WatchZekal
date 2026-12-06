@@ -43,8 +43,8 @@ def manifest(path):
             if not isinstance(raw[key], bool):
                 raise ValueError(f"{key} must be true or false")
         elif key == "instrumental_motion":
-            from instrumental_motion import parse_intervals
-            parse_intervals(raw[key])
+            from instrumental_motion import parse_motion
+            raw[key] = parse_motion(raw[key])
         elif key == "style":
             if not isinstance(raw[key], (str, dict)) or raw[key] == "":
                 raise ValueError("style must be a relative JSON path or an inline object")
@@ -87,13 +87,19 @@ def check(data):
     from PIL import Image, ImageDraw, ImageFont
     from render_watch import W, WIDTH, ASSETS, SOURCE, TARGET, YIDDISH_LIGATURES, direction, read_srt
     from lyric_punctuation import cue_tone
-    from instrumental_motion import check_intervals
-    from render_watch import FRAME_MS, frame_at, intro_lead_in
+    from instrumental_motion import motion_spans
+    from render_watch import FPS, FRAME_MS, audio_frames, configured_outro_timing, frame_at, intro_lead_in
     src = read_srt(data["source"], lyric_punctuation=True)
     he = read_srt(data["hebrew"], lyric_punctuation=True)
     if [(c.num, c.start, c.end) for c in src] != [(c.num, c.start, c.end) for c in he]:
         raise ValueError("Source and Hebrew must have exactly the same ordered cue IDs and times")
-    check_intervals(data.get("instrumental_motion", []), src, frame_at)
+    audio_end = audio_frames(data["audio"])
+    if data.get("outro_audio"):
+        audio_frames(data["outro_audio"])
+    outro_start, _ = configured_outro_timing(src, audio_end, data["style"], data.get("outro_video") or data.get("outro_html"),
+                                              data.get("outro_image"), data.get("outro_seconds"))
+    spans = motion_spans(data["audio"], data.get("instrumental_motion"), src, frame_at, FPS,
+                         audio_end, outro_start, frame_at(data["style"]["caption_fades"]["intro_ms"]))
     from caption_typography import CaptionTypography, shared_caption
     assets = data.get("assets", ASSETS)
     approved = CaptionTypography(assets, style=data.get("style")) if data["theme"] == "night" else None
@@ -136,6 +142,7 @@ def check(data):
             rate_flags.append({"cue": left.num, "seconds": round(duration,3), "hebrew_cps": round(cps,1)})
     return {"cues": len(src), "limit_rows_total": 2, "width_px": width,
             "intro_lead_in_ms": intro_lead_in(src, data["style"]["short_intro"]) * FRAME_MS,
+            "instrumental_motion_seconds": [[round(start / FPS, 2), round(end / FPS, 2)] for start, end in spans],
             "needs_layout_edit": width_flags, "shared_caption_cues": shared_cues, "advisory_pacing": rate_flags,
             "advisory_punctuation": tone_flags}
 
@@ -166,7 +173,7 @@ def commands(data, args):
         render += ["--style-json", json.dumps(data["style"], sort_keys=True)]
     if data.get("caption_blur"):
         render += ["--caption-blur"]
-    if data.get("instrumental_motion"):
+    if "instrumental_motion" in data:
         render += ["--instrumental-motion", json.dumps(data["instrumental_motion"])]
     if "outro_seconds" in data:
         render += ["--outro-seconds", str(data["outro_seconds"])]

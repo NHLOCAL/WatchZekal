@@ -1,12 +1,14 @@
-"""Small opt-in music indicators, only in reviewed lyric-free intervals."""
+"""Music indicators during audible gaps between verified captions."""
 from array import array
 import math
+import re
 import subprocess
 import sys
 
 from PIL import Image, ImageDraw
 
 OVERLAY_SIZE = (342, 108)
+MIN_GAP_SECONDS = 8
 
 
 def parse_intervals(value):
@@ -20,11 +22,19 @@ def parse_intervals(value):
                 any(type(x) not in (int, float) or not math.isfinite(x) for x in span)):
             raise ValueError("Instrumental intervals require two finite timestamps in seconds")
         start, end = span
-        if start < previous or not 8 <= end - start <= 90:
+        if start < previous or not MIN_GAP_SECONDS <= end - start <= 90:
             raise ValueError("Instrumental intervals must be ordered, disjoint, and 8–90 seconds long")
         intervals.append([start, end])
         previous = end
     return intervals
+
+
+def parse_motion(value):
+    if isinstance(value, dict):
+        if set(value) != {"intro"}:
+            raise ValueError("An instrumental_motion object must contain only an intro interval list")
+        return {"intro": parse_intervals(value["intro"])}
+    return parse_intervals(value)
 
 
 def check_intervals(intervals, cues, frame_at, audio_end=None, outro_start=None):
@@ -37,6 +47,59 @@ def check_intervals(intervals, cues, frame_at, audio_end=None, outro_start=None)
     return spans
 
 
+def uncovered(blocked, start, end):
+    """Yield the gaps left by sorted, potentially overlapping blocked ranges."""
+    for left, right in sorted(blocked):
+        if start >= end or left >= end:
+            break
+        if left > start:
+            yield start, left
+        start = max(start, right)
+    if start < end:
+        yield start, end
+
+
+def silent_spans(audio, fps, end):
+    detected = subprocess.run(
+        ["ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-i", str(audio), "-vn",
+         "-af", "silencedetect=noise=-43dB:duration=0.65", "-f", "null", "-"],
+        check=True, capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    spans = []
+    start = None
+    for edge, seconds in re.findall(r"silence_(start|end):\s*(-?[\d.]+)", detected.stderr):
+        if edge == "start":
+            start = max(0, math.floor(float(seconds) * fps))
+        elif start is not None:
+            spans.append((start, math.ceil(float(seconds) * fps)))
+            start = None
+    if start is not None:
+        spans.append((start, end))
+    return spans
+
+
+def motion_spans(audio, motion, cues, frame_at, fps, audio_end, outro_start, intro_fade_frames):
+    if isinstance(motion, list):
+        return check_intervals(motion, cues, frame_at, audio_end, outro_start)
+
+    intro = []
+    first = frame_at(cues[0].start)
+    if motion is not None:
+        intro = check_intervals(motion["intro"], cues, frame_at, audio_end, outro_start)
+        if any(end > first for _, end in intro):
+            raise ValueError("instrumental_motion.intro must end before the first subtitle")
+    blocked = [(frame_at(cue.start), frame_at(cue.end)) for cue in cues]
+    blocked.append((max(0, first - intro_fade_frames), first))
+    end = audio_end if outro_start is None else min(audio_end, outro_start)
+    start = 0 if motion is None else first
+    minimum = MIN_GAP_SECONDS * fps
+    if not any(right - left >= minimum for left, right in uncovered(blocked, start, end)):
+        return intro
+    blocked.extend(silent_spans(audio, fps, end))
+    return intro + [(left, right) for left, right in uncovered(blocked, start, end)
+                    if right - left >= minimum]
+
+
 def _smooth(value):
     v = max(0, min(1, value))
     return v*v*(3-2*v)
@@ -46,7 +109,7 @@ def _levels(audio, start, count, fps):
     rate = 8000
     raw = subprocess.check_output(["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{start/fps:.2f}", "-i",
                                    str(audio), "-t", f"{count/fps:.2f}", "-vn", "-ac", "1",
-                                   "-ar", str(rate), "-f", "s16le", "-"])
+                                   "-ar", str(rate), "-af", "asetpts=N/SR/TB", "-f", "s16le", "-"])
     data = array("h", raw)
     if sys.byteorder == "big":
         data.byteswap()

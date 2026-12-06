@@ -356,6 +356,18 @@ def outro_timing(cues, audio_frame_count, seconds, *, max_audio_overlap=None,
     return start, max(audio_frame_count, start + minimum)
 
 
+def configured_outro_timing(cues, audio_end, style, motion, still, seconds=None):
+    if motion:
+        sponsor = style["sponsor"]
+        return outro_timing(cues, audio_end, sponsor["seconds"],
+                            max_audio_overlap=sponsor["audio_overlap_seconds"],
+                            near_end_threshold_ms=sponsor["near_end_threshold_ms"],
+                            post_song_pause_ms=sponsor["post_song_pause_ms"])
+    if still:
+        return outro_timing(cues, audio_end, DEFAULT_OUTRO_SECONDS if seconds is None else seconds)
+    return None, audio_end
+
+
 def timeline(cues, frame_count, outro_start=None):
     starts = [frame_at(c.start) for c in cues]
     ends = [frame_at(c.end) for c in cues]
@@ -446,24 +458,19 @@ def run(args):
             raise ValueError(f"cue {cue.num} starts after the audio or is not visible at 25 fps")
         if cue.end > frames*FRAME_MS+250:
             raise ValueError(f"cue {cue.num} ends more than 250 ms beyond the audio")
-    outro_start = None
     if outro_html:
         from sponsor import sponsor_video
         outro_video = sponsor_video(motion_seconds)
     if outro_video is not None:
         if not outro_html:
             validate_outro_video(outro_video, motion_seconds)
-        outro_start, frames = outro_timing(src, audio_frame_count, motion_seconds,
-                                          max_audio_overlap=style["sponsor"]["audio_overlap_seconds"],
-                                          near_end_threshold_ms=style["sponsor"]["near_end_threshold_ms"],
-                                          post_song_pause_ms=style["sponsor"]["post_song_pause_ms"])
-    elif args.outro_image is not None:
-        seconds = DEFAULT_OUTRO_SECONDS if args.outro_seconds is None else args.outro_seconds
-        outro_start, frames = outro_timing(src, audio_frame_count, seconds)
-    from instrumental_motion import parse_intervals, check_intervals, prepare_overlay, overlay_graph
+    outro_start, frames = configured_outro_timing(src, audio_frame_count, style, motion,
+                                                   args.outro_image, args.outro_seconds)
+    from instrumental_motion import parse_motion, motion_spans, prepare_overlay, overlay_graph
     raw_motion = getattr(args, "instrumental_motion", None)
-    intervals = parse_intervals(json.loads(raw_motion)) if raw_motion else []
-    spans = check_intervals(intervals, src, frame_at, audio_frame_count, outro_start)
+    windows = parse_motion(json.loads(raw_motion)) if raw_motion is not None else None
+    spans = motion_spans(args.audio, windows, src, frame_at, FPS, audio_frame_count, outro_start,
+                         frame_at(style["caption_fades"]["intro_ms"]))
     lead_frames = intro_lead_in(src, style["short_intro"])
     lead_ms = lead_frames * FRAME_MS
     if lead_frames:
@@ -581,7 +588,7 @@ def main():
     parser.add_argument("--outro-audio", type=Path, help="Local music for the motion sponsor after the original song")
     parser.add_argument("--outro-image", type=Path, help="Local prepared credit card; begins after the last subtitle")
     parser.add_argument("--outro-seconds", type=float, help="Minimum seconds to show the credit card (default: 3.5; range: 1–30)")
-    parser.add_argument("--instrumental-motion", help="JSON list of reviewed instrumental windows in seconds")
+    parser.add_argument("--instrumental-motion", help="Override automatic music motion with a JSON interval list or an intro object")
     parser.add_argument("--intro-image", type=Path, help="Local per-song opener background; only visible before the first cue")
     parser.add_argument("--intro-baked", action="store_true", help="Use prepared title artwork as-is, with fit/crop only; requires --intro-image")
     parser.add_argument("--title-font", type=lambda p:Path(p).resolve(), help="Optional local title font (e.g. a serif TTF; include glyphs required by the title)")

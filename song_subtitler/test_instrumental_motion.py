@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from instrumental_motion import parse_intervals, check_intervals, prepare_overlay
+from instrumental_motion import parse_intervals, check_intervals, motion_spans, prepare_overlay, silent_spans
 from render_watch import Cue, frame_at
 
 CUES = [Cue(1, 20000, 22100, "first"), Cue(2, 31500, 34000, "second")]
@@ -39,3 +39,20 @@ class InstrumentalMotionTest(unittest.TestCase):
             with Image.open(path.parent / "cue-00000075.png") as im:
                 self.assertEqual(im.size, (342, 108))
                 self.assertIsNotNone(im.getchannel("A").getbbox())
+
+    def test_automatic_motion_uses_audible_gaps_and_stops_before_sponsor(self):
+        with patch("instrumental_motion.silent_spans", return_value=[(0, 50), (255, 275), (900, 920)]):
+            spans = motion_spans(Path("track.wav"), None, CUES, frame_at, 25, 1200, 1120, 30)
+            self.assertEqual(spans, [(50, 255), (553, 788), (920, 1120)])
+
+    def test_manual_intro_does_not_disable_middle_gaps(self):
+        with patch("instrumental_motion.silent_spans", return_value=[]):
+            spans = motion_spans(Path("track.wav"), {"intro": [[2, 11]]}, CUES, frame_at, 25, 925, None, 30)
+            self.assertEqual(spans, [(50, 275), (553, 788)])
+        self.assertEqual(motion_spans(Path("absent.wav"), [], CUES, frame_at, 25, 925, None, 30), [])
+
+    def test_silence_markers_are_rounded_outward_and_closed_at_end(self):
+        log = "silence_start: -0.02\nsilence_end: 1.23\nsilence_start: 2.19\n"
+        with patch("instrumental_motion.subprocess.run") as ffmpeg:
+            ffmpeg.return_value.stderr = log
+            self.assertEqual(silent_spans(Path("track.wav"), 25, 90), [(0, 31), (54, 90)])
