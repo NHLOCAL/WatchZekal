@@ -22,7 +22,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageStat, features
 
 from song_style import load_style
-from caption_typography import CaptionTypography, apply_caption_blur, shared_caption
+from caption_typography import CaptionBackdrop, CaptionTypography, shared_caption
 from lyric_style import ACCENTS, MOTIFS, background as theme_background, safest_break, reading_flags
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
@@ -159,8 +159,7 @@ class Renderer:
         self.caption_image = caption_image
         self.caption_type = CaptionTypography(assets, style=style) if theme == "night" else None
         self.sub_bg = self.background("subtitle.jpg")
-        if caption_blur:
-            self.sub_bg = apply_caption_blur(self.sub_bg, style)
+        self.backdrop = CaptionBackdrop(self.sub_bg, style) if caption_blur else None
         self.title_font = title_font
         self.intro_baked = intro_baked
         self.strict_two_lines = strict_two_lines
@@ -233,11 +232,20 @@ class Renderer:
             y += b-t+gap
 
     def frame(self, name, upper=None, lower=None, intro=False, duration=None):
-        frame = (self.intro_bg if intro else self.sub_bg).copy()
+        separate_ink = self.backdrop and upper is not None and not intro
+        frame = (Image.new("RGBA", (W, H)) if separate_ink else
+                 (self.intro_bg if intro else self.sub_bg).copy())
+
+        def save():
+            if separate_ink:
+                self.backdrop.save_cue(self.work, name, frame)
+            else:
+                frame.save(self.work / (name+".png"), compress_level=1)
+
         if upper is not None and not intro and self.caption_type:
             draw = ImageDraw.Draw(frame)
             self.caption_type.draw_pair(draw, upper, lower)
-            frame.save(self.work / (name+".png"), compress_level=1)
+            save()
             return
         if upper is not None and not (intro and self.intro_baked):
             draw = ImageDraw.Draw(frame)
@@ -267,7 +275,7 @@ class Renderer:
                         height = self.extent(block, gap)
                         if height <= min(150, bottom-top):
                             self.paint(draw, block, round((H-height)/2), gap)
-                            frame.save(self.work / (name+".png"), compress_level=1)
+                            save()
                             return
                 raise ValueError(f"{name}: shared subtitle does not fit the safe zone")
             for scale in scales:
@@ -299,7 +307,7 @@ class Renderer:
             else:
                 self.paint(draw,a,y,gap)
                 self.paint(draw,b,y+ah+sy,gap)
-        frame.save(self.work / (name+".png"), compress_level=1)
+        save()
 
 
 def frame_at(time_ms):
@@ -515,7 +523,7 @@ def run(args):
             key = f"cue_{a.num}"
             if key in required:
                 r.frame(key, a.text, b.text, duration=(a.end-a.start)/1000)
-        seq = render_edges(work, seq, style["caption_fades"], FPS)
+        seq = render_edges(work, seq, style["caption_fades"], FPS, backdrop=r.backdrop)
         # Sparse PNG timestamps: only cue changes and eased edges need new images.
         lines = ["ffconcat version 1.0"]
         for key, count in seq:
@@ -591,7 +599,7 @@ def main():
     parser.add_argument("--strict-two-lines", action="store_true", help="Require one visible subtitle row per language at nominal size")
     parser.add_argument("--caption-image", type=Path, help="Local prepared, contrast-controlled background for the lyric frames only")
     parser.add_argument("--style-json", help=argparse.SUPPRESS)
-    parser.add_argument("--caption-blur", action="store_true", help="Apply a local contrast panel to unprepared --caption-image")
+    parser.add_argument("--caption-blur", action="store_true", help="Feather and smoothly resize local contrast behind the words on --caption-image")
     parser.add_argument("--outro-html", action="store_true", help="Render the approved local HTML sponsor when absent from cache")
     parser.add_argument("--outro-video", type=Path, help="Local 25 fps motion sponsor without audio")
     parser.add_argument("--outro-audio", type=Path, help="Local music for the motion sponsor after the original song")

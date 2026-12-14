@@ -1,6 +1,8 @@
 """Eased caption edges without retiming, dimming dense passages, or crossfading text."""
 
-from PIL import Image
+from functools import lru_cache
+
+from PIL import Image, ImageChops
 
 
 def fade_frames(cue_frames, blank_frames, profile, fps):
@@ -41,10 +43,122 @@ def _eased_alpha(index, total):
     return .17 + .83*u*u*(3-2*u)
 
 
-def render_edges(work, sequence, profile, fps):
+def _panel_track(sequence, bounds, fps):
+    """Interpolate plates, never text. Only store geometry for each frame."""
+    track, cues = [], []
+    for key, count in sequence:
+        box = bounds.get(key)
+        if box:
+            cues.append((len(track), len(track)+count, box))
+        track.extend([(box, box, 0)] * count)
+
+    def bridge(start, end, a, b):
+        length = min(end-start, round(.4*fps))
+        left = start + (end-start-length)//2
+        right = left + length
+        track[start:left] = [(a, a, 0)] * (left-start)
+        track[right:end] = [(b, b, 0)] * (end-right)
+        for n in range(length):
+            u = (n+1)/(length+1)
+            track[left+n] = (a, b, u*u*(3-2*u))
+
+    span = round(.4*fps)
+    for (start, end, a), (following, stop, b) in zip(cues, cues[1:]):
+        gap = following-end
+        if gap > 2*fps:
+            bridge(end, end+span, a, None)
+            bridge(following-span, following, None, b)
+        elif gap >= span:
+            bridge(end, following, a, b)
+        else:
+            # Cover both blocks at the cut. Grow before wider text, shrink after it.
+            cover = (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
+            middle = end + gap//2
+            half = (span-gap+1)//2
+            bridge(end-min(half,(end-start)//2), middle, a, cover)
+            bridge(middle, following+min(half,(stop-following)//2), cover, b)
+    if cues:
+        _, end, box = cues[-1]
+        bridge(end, min(len(track), end+span), box, None)
+    return track
+
+
+def _render_panels(work, sequence, plan, opening, fps, backdrop):
+    track = _panel_track(sequence, backdrop.bounds, fps)
+    background = lru_cache(maxsize=4)(backdrop.background)
+    result, saved = [], {}
+
+    @lru_cache(maxsize=4)
+    def steps(a, b):
+        # Skip redundant PNGs when the change on dark art is imperceptible.
+        diff = ImageChops.difference(background(a), background(b))
+        peak = max(high for _, high in diff.getextrema())
+        return max(1, (peak+1)//2)
+
+    offset = 0
+    for key, count, up, down in plan:
+        start, offset = offset, offset+count
+        if key == "intro" and opening:
+            with Image.open(work / "intro.png") as original:
+                intro = original.convert("RGB")
+            blank = background(track[offset][0])
+            result.extend(_dissolve(work, intro, blank, count, opening))
+            continue
+        if key != "blank" and key not in backdrop.bounds:
+            result.append((key, count))
+            continue
+        box = backdrop.bounds.get(key)
+        ink = None
+        for n in range(count):
+            a, b, u = track[start+n]
+            if a != b:
+                levels = steps(a, b)
+                u = round(u*levels)/levels
+            if a == b or u in (0, 1):
+                a = b = b if u else a
+                u = 0
+            alpha = (_eased_alpha(n, up) if n < up else
+                     _eased_alpha(count-1-n, down) if n >= count-down else 1)
+            state = (key, a, b, u, alpha)
+            if a == b == box and alpha == 1:
+                name = key
+            elif state in saved:
+                name = saved[state]
+            else:
+                name = saved[state] = f"panel_{len(saved)}"
+                base = background(a)
+                if u:
+                    base = Image.blend(base, background(b), u)
+                if box:
+                    if ink is None:
+                        with Image.open(work / f"{key}_ink.png") as image:
+                            ink = image.convert("RGBA")
+                    base = base.copy()
+                    base.paste(ink, box, ink.getchannel("A").point(lambda x: round(x*alpha)))
+                base.save(work / f"{name}.png", compress_level=1)
+            if result and result[-1][0] == name:
+                result[-1] = (name, result[-1][1]+1)
+            else:
+                result.append((name, 1))
+    return result
+
+
+def _dissolve(work, intro, blank, count, opening):
+    yield "intro", count-opening
+    for n in range(opening):
+        u = (n+1)/opening
+        name = f"intro_dissolve_{n:02d}"
+        blend = Image.blend(intro, blank, u*u*(3-2*u))
+        blend.save(work / (name+".png"), compress_level=1)
+        yield name, 1
+
+
+def render_edges(work, sequence, profile, fps, *, backdrop=None):
     """Splice temporary PNG frames; sum of all segment lengths stays unchanged."""
     plan = list(plan_edges(sequence, profile, fps))
     opening = intro_frames(sequence, profile, fps)
+    if backdrop is not None:
+        return _render_panels(work, sequence, plan, opening, fps, backdrop)
     if not opening and not any(up or down for _, _, up, down in plan):
         return sequence
     with Image.open(work / "blank.png") as original:
@@ -54,13 +168,7 @@ def render_edges(work, sequence, profile, fps):
         if key == "intro" and opening:
             with Image.open(work / "intro.png") as original:
                 intro = original.convert("RGB")
-            result.append((key, count-opening))
-            for n in range(opening):
-                u = (n+1)/opening
-                name = f"intro_dissolve_{n:02d}"
-                blend = Image.blend(intro, blank, u*u*(3-2*u))
-                blend.save(work / (name+".png"), compress_level=1)
-                result.append((name, 1))
+            result.extend(_dissolve(work, intro, blank, count, opening))
             continue
         if not (up or down):
             result.append((key, count))

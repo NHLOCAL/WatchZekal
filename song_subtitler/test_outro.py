@@ -6,7 +6,7 @@ import unittest
 
 from lyric_style import background
 from produce_song import commands, manifest
-from render_watch import Cue, Renderer, outro_timing, prepare_outro, timeline
+from render_watch import ASSETS, Cue, Renderer, outro_timing, prepare_outro, timeline
 from PIL import Image
 
 
@@ -56,10 +56,14 @@ class OutroTest(unittest.TestCase):
             base = Path(d)
             art = base / "dark.png"
             Image.new("RGB", (1280, 720), "#1D2E2F").save(art)
-            baseline = Renderer(base, base, theme="night")
-            custom = Renderer(base, base, theme="night", caption_image=art)
+            baseline = Renderer(ASSETS, base, theme="night")
+            custom = Renderer(ASSETS, base, theme="night", caption_image=art, caption_blur=True)
             self.assertEqual(custom.intro_bg.tobytes(), baseline.intro_bg.tobytes())
             self.assertEqual(custom.sub_bg.getextrema(), ((29,29),(46,46),(47,47)))
+            custom.frame("cue_1", "שלום", "שלום")
+            left, top, right, bottom = custom.backdrop.bounds["cue_1"]
+            self.assertLess(right - left, 300)
+            self.assertAlmostEqual((top + bottom) / 2, 361, delta=4)
 
     def test_manifest_options_and_validation(self):
         from unittest.mock import patch

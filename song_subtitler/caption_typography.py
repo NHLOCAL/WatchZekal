@@ -4,7 +4,7 @@ from io import BytesIO
 from pathlib import Path
 import unicodedata
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, features
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
 
 from song_style import load_style
 
@@ -113,18 +113,50 @@ class CaptionTypography:
             self.draw(drawer, hebrew, "hebrew")
 
 
-def apply_caption_blur(image, style=None):
-    """Feather a single contrast layer, weighted by the local brightness of the art."""
-    panel = load_style(style)["panel"]
-    original = image.convert("RGB")
-    softened = original.filter(ImageFilter.GaussianBlur(radius=panel["blur_radius"]))
-    strength = min(0.66, panel["tint_opacity"] * 1.4)
-    tinted = Image.blend(softened, Image.new("RGB", original.size, panel["tint"]), strength)
-    mask = Image.new("L", original.size)
-    bounds = tuple(panel[name] for name in ("left", "top", "right", "bottom"))
-    ImageDraw.Draw(mask).rounded_rectangle(bounds, radius=panel["corner_radius"], fill=255)
-    spatial = mask.filter(ImageFilter.GaussianBlur(radius=panel["edge_feather"]))
-    # Smooth the brightness map first: this should follow broad highlights, not ink edges.
-    luminance = original.convert("L").filter(ImageFilter.GaussianBlur(radius=17))
-    detail = luminance.point(lambda value: round(255 * (0.28 + 0.72 * min(1, max(0, (value - 44) / 60)))))
-    return Image.composite(tinted, original, ImageChops.multiply(spatial, detail))
+class CaptionBackdrop:
+    """Prepare the expensive, art-dependent filters once; mask them to actual ink."""
+
+    def __init__(self, image, style=None):
+        panel = self.panel = load_style(style)["panel"]
+        self.original = image.convert("RGB")
+        self.envelope = tuple(panel[name] for name in ("left", "top", "right", "bottom"))
+        self.bounds = {}
+        softened = self.original.filter(ImageFilter.GaussianBlur(radius=panel["blur_radius"]))
+        strength = min(0.66, panel["tint_opacity"] * 1.4)
+        tinted = Image.blend(softened, Image.new("RGB", image.size, panel["tint"]), strength)
+        # Follow broad highlights, not ink edges. Preserve detail in already dark art.
+        luminance = self.original.convert("L").filter(ImageFilter.GaussianBlur(radius=17))
+        detail = luminance.point(lambda v: round(255 * (0.28 + 0.72 * min(1, max(0, (v - 44) / 60)))))
+        self.soft = Image.composite(tinted, self.original, detail)
+
+    def background(self, ink_bounds):
+        """Return a shared RGB plate. None means clean art, e.g. for an instrumental."""
+        if ink_bounds is None:
+            return self.original
+        x0, y0, x1, y1 = ink_bounds
+        left, top, right, bottom = self.envelope
+        feather = self.panel["edge_feather"]
+        pad_x, pad_y = max(24, round(1.25 * feather)), max(16, round(feather))
+        box = (max(left, x0-pad_x), max(top, y0-pad_y),
+               min(right, x1+pad_x), min(bottom, y1+pad_y))
+        if box[2] <= box[0] or box[3] <= box[1]:
+            return self.original
+        mask = Image.new("L", self.original.size)
+        ImageDraw.Draw(mask).rounded_rectangle(box, radius=self.panel["corner_radius"], fill=255)
+        spatial = mask.filter(ImageFilter.GaussianBlur(radius=feather))
+        return Image.composite(self.soft, self.original, spatial)
+
+    def save_cue(self, work, key, ink):
+        bounds = self.bounds[key] = ink.getchannel("A").getbbox()
+        frame = self.background(bounds).copy()
+        if bounds:
+            crop = ink.crop(bounds)
+            crop.save(work / f"{key}_ink.png", compress_level=1)
+            frame.paste(crop, bounds, crop)
+        frame.save(work / f"{key}.png", compress_level=1)
+
+
+def apply_caption_blur(image, style=None, *, ink_bounds=None):
+    """Preview a single caption or the full configured envelope."""
+    backdrop = CaptionBackdrop(image, style)
+    return backdrop.background(ink_bounds or backdrop.envelope)
