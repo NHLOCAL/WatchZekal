@@ -4,9 +4,21 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from produce_song import commands, manifest, check
+from produce_song import caption_samples, commands, manifest, check
 
 class PipelineTests(unittest.TestCase):
+    def test_caption_samples_follow_rendered_frames(self):
+        seq = [("intro", 125), ("cue_1", 60), ("cue_2", 60), ("blank", 6),
+               ("cue_3", 60), ("blank", 25), ("cue_4", 30)]
+        samples = caption_samples(seq, {1: 500, 2: 900, 3: 210, 4: 600},
+                                  {"max_ms": 400, "min_gap_ms": 360}, 25)
+        self.assertEqual(samples["direct_cut"]["frame"], 185)
+        self.assertEqual(samples["brief_gap"]["frame"], 245)
+        self.assertEqual(samples["narrowest"]["frame"], 281)
+        self.assertEqual(samples["widest"]["cue"], 2)
+        self.assertEqual(samples["fade_pair"], dict(cue=3, frame=301, seconds=12.04,
+                                                   out_frames=10, gap_frames=25, next_cue=4, in_frames=5))
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

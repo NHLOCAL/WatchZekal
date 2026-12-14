@@ -83,6 +83,38 @@ def manifest(path):
         raise ValueError("Audio, source, Hebrew and video paths must be distinct")
     return data
 
+def caption_samples(sequence, widths, profile, fps):
+    """Choose actual output frames from the renderer's timeline, including lead-in."""
+    from caption_fades import plan_edges
+    samples = {}
+    offset = 0
+    previous = None
+    holds = []
+    for key, count, up, down in plan_edges(sequence, profile, fps):
+        if key.startswith("cue_"):
+            num = int(key[4:])
+            if num in widths:
+                holds.append((widths[num], num, offset + count//2))
+            if previous is not None:
+                gap = offset - previous[1]
+                if gap == 0:
+                    samples.setdefault("direct_cut", dict(cue=num, frame=offset))
+                elif gap * 1000 < profile["min_gap_ms"] * fps:
+                    samples.setdefault("brief_gap", dict(cue=num, frame=previous[1], frames=gap))
+                if previous[2] and up:
+                    samples.setdefault("fade_pair", dict(cue=previous[0], frame=previous[1]-previous[2],
+                                                         out_frames=previous[2], gap_frames=gap,
+                                                         next_cue=num, in_frames=up))
+            previous = num, offset+count, down
+        offset += count
+    if holds:
+        for label, (width, num, frame) in (("narrowest", min(holds)), ("widest", max(holds))):
+            samples[label] = dict(cue=num, width_px=width, frame=frame)
+    for sample in samples.values():
+        sample["seconds"] = sample["frame"] / fps
+    return samples
+
+
 def check(data):
     from PIL import Image, ImageDraw, ImageFont
     from render_watch import W, WIDTH, ASSETS, SOURCE, TARGET, YIDDISH_LIGATURES, direction, read_srt
@@ -113,6 +145,7 @@ def check(data):
     dr = ImageDraw.Draw(Image.new("RGB", (W, 16)))
     width = approved.max_width if approved else WIDTH
     width_flags = []
+    widths = {}
     rate_flags = []
     tone_flags = []
     shared_cues = []
@@ -137,12 +170,24 @@ def check(data):
                 measured = box[2] - box[0]
             if measured is None or measured > width:
                 width_flags.append({"cue": cue.num, "track": lang, "width_px": measured, "explicit_rows": rows})
+            if measured is not None:
+                widths[cue.num] = max(widths.get(cue.num, 0), measured)
         duration = (left.end-left.start)/1000
         cps = len(" ".join(right.text.split()))/duration
         if not 1.2 <= duration <= 7 or cps > 17:
             rate_flags.append({"cue": left.num, "seconds": round(duration,3), "hebrew_cps": round(cps,1)})
+    from render_watch import timeline
+    lead = intro_lead_in(src, data["style"]["short_intro"])
+    seq = timeline(src, outro_start if outro_start is not None else audio_end)
+    if lead:
+        if seq and seq[0][0] == "intro":
+            lead_count = seq.pop(0)[1]
+        else:
+            lead_count = 0
+        seq.insert(0, ("intro", lead + lead_count))
     return {"cues": len(src), "limit_rows_total": 2, "width_px": width,
-            "intro_lead_in_ms": intro_lead_in(src, data["style"]["short_intro"]) * FRAME_MS,
+            "intro_lead_in_ms": lead * FRAME_MS,
+            "caption_samples": caption_samples(seq, widths, data["style"]["caption_fades"], FPS),
             "instrumental_motion_seconds": [[round(start / FPS, 2), round(end / FPS, 2)] for start, end in spans],
             "needs_layout_edit": width_flags, "shared_caption_cues": shared_cues, "advisory_pacing": rate_flags,
             "advisory_punctuation": tone_flags}
