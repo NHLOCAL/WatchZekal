@@ -231,7 +231,7 @@ def main(argv=None):
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("manifest", type=Path)
     sub = cli.add_subparsers(dest="step", required=True)
-    for name in ("plan", "check", "render"):
+    for name in ("plan", "check", "render", "verify-audio"):
         sub.add_parser(name)
     t = sub.add_parser("translate")
     t.add_argument("--model", default=DEFAULT_MODEL, help=f"Gemini model ID (defaults to {DEFAULT_MODEL})")
@@ -243,6 +243,18 @@ def main(argv=None):
     args = cli.parse_args(argv)
     try:
         data = manifest(args.manifest)
+        if args.step == "verify-audio":
+            from render_watch import audio_frames, FPS
+            from sponsor_fade import verify_sponsor_audio
+            if not (data.get("outro_html") or data.get("outro_video")) or data.get("outro_audio"):
+                raise ValueError("verify-audio expects the standard motion sponsor music")
+            seconds = data["style"]["sponsor"]["seconds"]
+            start = audio_frames(data["video"]) / FPS - seconds
+            if start < 0:
+                raise ValueError("Video is shorter than its sponsor")
+            verify_sponsor_audio(data["video"], start, min(seconds, audio_frames(DEFAULT_SPONSOR_MUSIC) / FPS))
+            print(f"Sponsor audio present at {start:.2f}s")
+            return 0
         translate, render = commands(data, args)
         if args.step == "plan":
             print(json.dumps({"translation_preview": translate, "render": render,

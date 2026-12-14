@@ -1,4 +1,19 @@
 """Soft transition to the HTML sponsor, after cues and within the sponsor runtime."""
+from array import array
+import subprocess
+
+
+def verify_sponsor_audio(path, start_seconds, duration_seconds):
+    """Decode the finished mix. A video-only check misses accidental silent remuxes."""
+    # Sample the middle half, away from the intentional fades at both ends.
+    raw = subprocess.check_output([
+        "ffmpeg", "-nostdin", "-v", "error", "-ss", str(start_seconds + duration_seconds / 4),
+        "-i", str(path), "-t", str(duration_seconds / 2), "-map", "0:a:0",
+        "-ac", "1", "-ar", "8000", "-f", "s16le", "-",
+    ])
+    samples = array("h", raw)
+    if len(samples) < duration_seconds * 3900 or sum(x*x for x in samples) < 100 * len(samples):
+        raise ValueError("Sponsor audio missing or effectively silent in the finished MP4")
 
 
 def fade_frames(seconds, fade_ms, fps):
@@ -21,7 +36,8 @@ def sponsor_audio_filter(index, *, start, duration, lead_ms, fps,
         f"[1:a:0]{song_delay}apad[song];"
         f"[{index}:a:0]atrim=duration={seconds:.3f},asetpts=PTS-STARTPTS,volume=-10dB,"
         f"{under_song}"
-        f"afade=t=in:d={fade_in:.3f},afade=t=out:st={seconds-fade_out:.3f}:d={fade_out:.3f},"
+        f"afade=t=in:d={fade_in:.3f}:curve=hsin,"
+        f"afade=t=out:st={seconds-fade_out:.3f}:d={fade_out:.3f}:curve=hsin,"
         f"adelay={delay_ms}:all=1[bed];"
         "[song][bed]amix=inputs=2:duration=first:normalize=0[a]"
     )

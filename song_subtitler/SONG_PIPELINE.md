@@ -80,6 +80,8 @@ Add titles and branding in code: `python song_subtitler/opener_title.py clean-ar
 
 ## Render and sample
 
+The standard Alef Bot end card uses the bundled piano cue with a 1.5 s half-cosine entrance and a 2 s exit. The renderer checks for audible signal in the encoded sponsor window. After any remux, run `python song_subtitler/produce_song.py path/to/song.json verify-audio` on the **delivery file** before upload. This detects a silent or missing bed. Listen from the final sung words through the last note to check the balance, especially where music overlaps. Preserve the final mix when replacing video. Copying an older full audio stream can erase the piano.
+
 Use the same renderer for first exports and revisions. Preserve the verified SRT timing. If recovering audio from a finished MP4, account for any existing lead-in and sponsor so neither plays twice. Keep the shared `render_watch.py` caption path even when restoring the original audio or outro separately.
 
 - **V24 text motion.** At 25 fps the default fade lasts at most 10 frames (400 ms), half the adjacent gap or one sixth of the cue, whichever is shortest. Ordinary fades need a gap of at least 9 frames (360 ms), a cue of at least one second and at least two fade frames. The first caption can ease in over up to four frames after the title dissolve. Keep adjacent lyrics sharp and never crossfade different words.

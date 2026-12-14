@@ -4,10 +4,22 @@ import shutil
 import subprocess
 import unittest
 
-from sponsor_fade import fade_frames, sponsor_audio_filter, sponsor_filter
+from sponsor_fade import fade_frames, sponsor_audio_filter, sponsor_filter, verify_sponsor_audio
 
 
 class SponsorFadeTest(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("ffmpeg"), "requires FFmpeg")
+    def test_check_decodes_sponsor_instead_of_preceding_song(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "mix.m4a"
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=d=2",
+                            "-af", "apad=pad_dur=2", str(path)], check=True)
+            verify_sponsor_audio(path, 0, 2)
+            with self.assertRaisesRegex(ValueError, "silent"):
+                verify_sponsor_audio(path, 2, 2)
+
     def test_sponsor_fade_is_bounded_by_duration(self):
         self.assertEqual(fade_frames(10,720,25),18)
         self.assertEqual(fade_frames(10,0,25),0)

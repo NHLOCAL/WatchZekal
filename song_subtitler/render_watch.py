@@ -579,6 +579,9 @@ def run(args):
             command += ["-af", ",".join(audio_filters)]
         command += ["-movflags", "+faststart", str(sample)]
         subprocess.run(command, check=True)
+        if use_default_music:
+            from sponsor_fade import verify_sponsor_audio
+            verify_sponsor_audio(sample, music_start / FPS, music_duration / FPS)
         os.chmod(sample, 0o600)
         # Atomic publish to the requested local path; cannot overwrite a concurrently created file.
         os.link(sample, output)
