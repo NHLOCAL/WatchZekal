@@ -13,4 +13,4 @@ Use the [WatchZekal song workflow](../../../song_subtitler/SONG_PIPELINE.md) and
 
 For every render, including a visual-only revision, use the shared renderer and its caption fades. Start from the clean caption art. When contrast needs help, enable `caption_blur` so the soft backdrop follows the measured lettering independently of text opacity. Avoid baking a fixed band into the art or swapping to a bare image between cues. Use `check` → `caption_samples` to inspect the encoded video through a short gap, a direct cut, both sides of a fade, and the narrowest and widest captions. Compare motion against approved V24 videos when revising transitions.
 
-Reuse verified subtitles for visual revisions. Keep per-song inputs and outputs out of Git and obtain approval before publishing.
+Reuse verified subtitles for visual revisions. For timing work, follow the [audio and SRT audit](../../../song_subtitler/LYRIC_V2.md#checking-a-finished-song) and apply reviewed boundaries to both tracks. Keep per-song inputs and outputs out of Git and obtain approval before publishing.
